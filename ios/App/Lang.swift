@@ -33,7 +33,7 @@ private let enPairs: [(String, String)] = [
     ("Bir hedef koy: mesafe, süre, yükseliş ya da aktivite sayısı. İlerlemen burada dolan bir çubukla görünür.", "Set a goal: distance, time, elevation or activity count. Your progress shows here as a filling bar."),
     ("Hedef tamam", "Goal reached"), ("Kalan %@", "%@ left"), ("%d gün", "%d days"),
     ("Planın önündesin", "You're ahead of plan"), ("Tam tempodasın", "You're on pace"), ("Planın gerisindesin", "You're behind plan"),
-    ("Planın gerisindesin · günde %@ gerekir", "You're behind plan · %@ per day needed"), ("Geçerli bir sayı gir.", "Enter a valid number."),
+    ("Planın gerisindesin · günde %@ gerekir", "You're behind plan · %@ per day needed"), ("Geçerli bir sayı gir.", "Enter a valid number."), ("En fazla %d hedef eklenebilir.", "You can add up to %d goals."),
     ("Araç hızında gidiyorsun", "You're moving at vehicle speed"),
     ("Hızın araç hızına çıktı. Aktivite devam ediyor mu, yoksa araca mı bindin?", "Your speed looks like a vehicle's. Is the activity still going, or did you get in a vehicle?"),
     ("Devam ediyor", "Still going"), ("Araca bindim, bitir", "I got in a vehicle, finish"),

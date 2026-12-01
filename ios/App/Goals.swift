@@ -210,7 +210,7 @@ struct GoalRow: View {
                 Text(goal.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Spacer()
                 if p.done { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
-                Text("%\(p.percent)").font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(col)
+                Text(verbatim: "%\(p.percent)").font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(col)
             }
             GoalBar(fraction: p.fraction, color: col, marker: p.expected.map { goal.target > 0 ? min(1, $0 / goal.target) : 0 })
             HStack {
@@ -278,6 +278,7 @@ struct GoalEditor: View {
     @AppStorage("lang") private var langPref = "auto"
     @State private var text = ""
     @State private var loaded = false
+    @State private var limitHit = false
 
     private var isNew: Bool { !store.goals.contains { $0.id == goal.id } }
     private var metrics: [GoalMetric] { goal.group == .sport ? GoalMetric.allCases : GoalMetric.allCases.filter { $0 != .calories } }
@@ -319,7 +320,10 @@ struct GoalEditor: View {
                         }
                     }
                 } header: { Text(goal.title).foregroundStyle(Theme.text2) }
-                  footer: { if parsed == nil && !text.isEmpty { Text(L("Geçerli bir sayı gir.")).foregroundStyle(Theme.err) } }
+                  footer: {
+                      if limitHit { Text(LF("En fazla %d hedef eklenebilir.", GoalStore.maxGoals)).foregroundStyle(Theme.err) }
+                      else if parsed == nil && !text.isEmpty { Text(L("Geçerli bir sayı gir.")).foregroundStyle(Theme.err) }
+                  }
                 .listRowBackground(Theme.card)
 
                 if !isNew {
@@ -357,6 +361,6 @@ struct GoalEditor: View {
         guard let v = parsed else { return }
         var g = goal
         g.target = goal.metric.stored(v, goal.period)
-        if store.upsert(g) { UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss() }
+        if store.upsert(g) { UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss() } else { limitHit = true }
     }
 }

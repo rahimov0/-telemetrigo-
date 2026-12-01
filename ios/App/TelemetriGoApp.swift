@@ -102,15 +102,14 @@ struct RootView: View {
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
     var body: some View {
-        // Sekme çubuğu içeriğin altında ayrı yer kaplar (üst üste binme olmaz); üç sekme de canlı kalır (video durumu kaybolmaz)
-        VStack(spacing: 0) {
-            ZStack {
-                page(0) { ActivityTab(act: model.activity, health: model.health) }
-                page(1) { StudioTab(act: model.activity) }
-                page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile) }
-            }
-            FloatingTabBar(selection: $model.tab)
+        // Üç sekme de canlı kalır (video durumu kaybolmaz). Yüzen sekme çubuğu alt kenar payı olarak durur: içerik çubuğun arkasına
+        // kadar uzanır ve kayarken yarı saydam çubuğun içinden görünür; son satırlar çubuğun altında kalmaz.
+        ZStack {
+            page(0) { ActivityTab(act: model.activity, health: model.health) }
+            page(1) { StudioTab(act: model.activity) }
+            page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile) }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { FloatingTabBar(selection: $model.tab) }
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())

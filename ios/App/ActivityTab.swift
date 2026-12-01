@@ -117,6 +117,7 @@ struct ActivityTab: View {
     @State private var daySteps = 0
     @State private var weekBack = 0
     @State private var slideFwd = true      // gezinme yönü: ileri (yeni) = içerik sağdan gelir
+    @State private var dragX: CGFloat = 0   // parmağı izleyen içerik kayması
 
     enum Period: String, CaseIterable { case day = "Gün", week = "Hafta", month = "Ay", year = "Yıl" }
     @State private var period: Period = .day
@@ -139,7 +140,7 @@ struct ActivityTab: View {
     private func navigate(forward: Bool, _ change: @escaping () -> Void) {
         slideFwd = forward
         UISelectionFeedbackGenerator().selectionChanged()
-        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { change() } }
+        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { dragX = 0; change() } }
     }
     /// Hedef kartı: seçili dönem (gün/hafta/ay/yıl) için; geçmiş dönemlerde o dönemin sonucu gösterilir
     @ViewBuilder private var goalsCard: some View {
@@ -191,6 +192,8 @@ struct ActivityTab: View {
                                 goalsCard
                             }
                         }
+                        .offset(x: dragX)
+                        .opacity(1 - min(0.35, Double(abs(dragX)) / 300))
                         .id(pageKey)
                         .transition(.pageSlide(forward: slideFwd))
                     }
@@ -204,14 +207,21 @@ struct ActivityTab: View {
                             }.frame(maxWidth: .infinity).padding(.vertical, 10)
                         }
                     }
-                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
+                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             }
             .onChange(of: pageKey) { _, _ in withAnimation(.easeInOut(duration: 0.28)) { proxy.scrollTo("ozetTop", anchor: .top) } }
-            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
-                let dx = v.translation.width, dy = v.translation.height
-                guard abs(dx) > 60, abs(dx) > abs(dy) * 2.2 else { return }
-                swipePeriod(back: dx > 0)
-            })
+            .simultaneousGesture(DragGesture(minimumDistance: 16)
+                .onChanged { v in
+                    let dx = v.translation.width, dy = v.translation.height
+                    // Yalnızca belirgin yatay hareketlerde içerik parmağı izler; dikey kaydırmaya karışmaz
+                    guard abs(dx) > 12, abs(dx) > abs(dy) * 1.6 else { if dragX != 0 && abs(dy) > abs(dx) { dragX = 0 }; return }
+                    dragX = canSwipe(back: dx > 0) ? dx * 0.55 : dx * 0.12     // gidilecek yer yoksa direnç
+                }
+                .onEnded { v in
+                    let dx = v.translation.width, dy = v.translation.height
+                    if abs(dx) > 70, abs(dx) > abs(dy) * 1.8, canSwipe(back: dx > 0) { swipePeriod(back: dx > 0) }
+                    else { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { dragX = 0 } }
+                })
             }
             .background(Glow())
             .navigationBarTitleDisplayMode(.inline)
@@ -508,6 +518,16 @@ struct ActivityTab: View {
     }
 
     /// Sağa kaydır: geçmişe; sola kaydır: ileri (bugünden öteye geçmez)
+    /// Bu yönde gidilecek bir sayfa var mı (bugünden ileri gidilemez)
+    private func canSwipe(back: Bool) -> Bool {
+        if back { return true }
+        switch period {
+        case .day: return selDay < Calendar.current.startOfDay(for: Date())
+        case .week: return weekBack > 0
+        case .month: return monthBack > 0
+        case .year: return yearBack > 0
+        }
+    }
     private func swipePeriod(back: Bool) {
         let cal = Calendar.current, today = cal.startOfDay(for: Date())
         switch period {

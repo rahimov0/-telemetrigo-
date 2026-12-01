@@ -25,6 +25,15 @@ func L(_ s: String) -> String { AppLang.isEnglish ? (enStrings[s] ?? s) : s }
 func LF(_ s: String, _ args: CVarArg...) -> String { String(format: L(s), arguments: args) }
 
 private let enPairs: [(String, String)] = [
+    ("Hedefler", "Goals"), ("Hedef", "Goal"), ("Hedef ekle", "Add goal"), ("Hedefi düzenle", "Edit goal"), ("Hedefi sil", "Delete goal"),
+    ("Günlük", "Daily"), ("Haftalık", "Weekly"), ("Aylık", "Monthly"), ("Yıllık", "Yearly"),
+    ("mesafe", "distance"), ("süre", "time"), ("aktivite sayısı", "activity count"), ("yükseliş", "elevation gain"), ("kalori", "calories"),
+    ("sa", "h"), ("aktivite", "activities"), ("Ölçü", "Metric"), ("Dönem", "Period"), ("Tümü", "All"), ("Kaydet", "Save"),
+    ("Önerilen: %@", "Suggested: %@"), ("Son dönemlerine göre. Dokununca eklenir.", "Based on your recent periods. Tap to add."),
+    ("Bir hedef koy: mesafe, süre, yükseliş ya da aktivite sayısı. İlerlemen burada dolan bir çubukla görünür.", "Set a goal: distance, time, elevation or activity count. Your progress shows here as a filling bar."),
+    ("Hedef tamam", "Goal reached"), ("Kalan %@", "%@ left"), ("%d gün", "%d days"),
+    ("Planın önündesin", "You're ahead of plan"), ("Tam tempodasın", "You're on pace"), ("Planın gerisindesin", "You're behind plan"),
+    ("Planın gerisindesin · günde %@ gerekir", "You're behind plan · %@ per day needed"), ("Geçerli bir sayı gir.", "Enter a valid number."),
     ("Araç hızında gidiyorsun", "You're moving at vehicle speed"),
     ("Hızın araç hızına çıktı. Aktivite devam ediyor mu, yoksa araca mı bindin?", "Your speed looks like a vehicle's. Is the activity still going, or did you get in a vehicle?"),
     ("Devam ediyor", "Still going"), ("Araca bindim, bitir", "I got in a vehicle, finish"),

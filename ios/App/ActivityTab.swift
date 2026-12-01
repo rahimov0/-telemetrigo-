@@ -141,6 +141,22 @@ struct ActivityTab: View {
         UISelectionFeedbackGenerator().selectionChanged()
         DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { change() } }
     }
+    /// Hedef kartı: seçili dönem (gün/hafta/ay/yıl) için; geçmiş dönemlerde o dönemin sonucu gösterilir
+    @ViewBuilder private var goalsCard: some View {
+        let cal = GoalEngine.calendar, now = Date()
+        let gp: GoalPeriod = { switch period { case .day: return .day; case .week: return .week; case .month: return .month; case .year: return .year } }()
+        let cur = GoalEngine.interval(gp, containing: now).start
+        let ref: Date = {
+            switch period {
+            case .day: return selDay
+            case .week: return cal.date(byAdding: .weekOfYear, value: -weekBack, to: cur) ?? cur
+            case .month: return cal.date(byAdding: .month, value: -monthBack, to: cur) ?? cur
+            case .year: return cal.date(byAdding: .year, value: -yearBack, to: cur) ?? cur
+            }
+        }()
+        GoalsCard(period: gp, ref: ref, group: group,
+                  acts: act.activities.map { GoalActivity(start: $0.start, kind: $0.type.kind, distance: $0.distance, moving: $0.moving, gain: $0.gain, kcal: Cal.active($0)) })
+    }
     private var dayList: [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: selDay) } }
 
     var body: some View {
@@ -158,17 +174,21 @@ struct ActivityTab: View {
                             case .day:
                                 dayNav
                                 if group == .sport { todayCard }
+                                goalsCard
                                 if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
                                 dayActivities
                             case .week:
                                 weekCard
+                                goalsCard
                                 if group == .sport { todayCard }
                                 if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
                                 dayActivities
                             case .month:
                                 monthCard
+                                goalsCard
                             case .year:
                                 yearCard
+                                goalsCard
                             }
                         }
                         .id(pageKey)

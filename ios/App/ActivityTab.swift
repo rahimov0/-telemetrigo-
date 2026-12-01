@@ -219,7 +219,11 @@ struct ActivityTab: View {
                 }
                 .onEnded { v in
                     let dx = v.translation.width, dy = v.translation.height
-                    if abs(dx) > 70, abs(dx) > abs(dy) * 1.8, canSwipe(back: dx > 0) { swipePeriod(back: dx > 0) }
+                    if abs(dx) > 70, abs(dx) > abs(dy) * 1.8, canSwipe(back: dx > 0) {
+                        swipePeriod(back: dx > 0)
+                        // Güvence: sayfa değişmediyse içerik yerine otursun
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if dragX != 0 { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { dragX = 0 } } }
+                    }
                     else { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { dragX = 0 } }
                 })
             }

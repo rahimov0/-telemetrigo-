@@ -116,6 +116,7 @@ struct ActivityTab: View {
     @State private var selDay = Calendar.current.startOfDay(for: Date())
     @State private var daySteps = 0
     @State private var weekBack = 0
+    @State private var slideFwd = true      // gezinme yönü: ileri (yeni) = içerik sağdan gelir
 
     enum Period: String, CaseIterable { case day = "Gün", week = "Hafta", month = "Ay", year = "Yıl" }
     @State private var period: Period = .day
@@ -125,30 +126,55 @@ struct ActivityTab: View {
     private var group: ActivityGroup { groupRaw == "drive" ? .drive : .sport }
     /// Seçili gruba (Spor / Sürüş) ait aktiviteler; iki grup hiçbir yerde karışmaz
     private var acts: [Activity] { act.activities.filter { $0.type.kind.group == group } }
+    /// Sayfa kimliği: değişince içerik yana kayar. Hafta görünümünde gün seçimi sayfayı kaydırmaz.
+    private var pageKey: String {
+        switch period {
+        case .day: return "d-\(Int(selDay.timeIntervalSince1970))-\(groupRaw)"
+        case .week: return "w-\(weekBack)-\(groupRaw)"
+        case .month: return "m-\(monthBack)-\(groupRaw)"
+        case .year: return "y-\(yearBack)-\(groupRaw)"
+        }
+    }
+    /// Yönü önce yazar, değişikliği bir sonraki turda yapar: çıkan sayfa da doğru yöne kaysın
+    private func navigate(forward: Bool, _ change: @escaping () -> Void) {
+        slideFwd = forward
+        UISelectionFeedbackGenerator().selectionChanged()
+        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { change() } }
+    }
     private var dayList: [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: selDay) } }
 
     var body: some View {
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    Color.clear.frame(height: 0).id("ozetTop")
                     header
                     periodPicker
-                    switch period {
-                    case .day:
-                        dayNav
-                        if group == .sport { todayCard }
-                        if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
-                        dayActivities
-                    case .week:
-                        weekCard
-                        if group == .sport { todayCard }
-                        if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
-                        dayActivities
-                    case .month:
-                        monthCard
-                    case .year:
-                        yearCard
+                    // Gün / hafta / ay / yıl değişince içerik yana kayarak değişir; yükseklik aniden küçülüp sayfayı zıplatmasın diye alt sınırı var
+                    ZStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            switch period {
+                            case .day:
+                                dayNav
+                                if group == .sport { todayCard }
+                                if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
+                                dayActivities
+                            case .week:
+                                weekCard
+                                if group == .sport { todayCard }
+                                if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
+                                dayActivities
+                            case .month:
+                                monthCard
+                            case .year:
+                                yearCard
+                            }
+                        }
+                        .id(pageKey)
+                        .transition(.pageSlide(forward: slideFwd))
                     }
+                    .frame(minHeight: 520, alignment: .top)
                     if act.activities.isEmpty {
                         Panel {
                             VStack(spacing: 8) {
@@ -160,11 +186,13 @@ struct ActivityTab: View {
                     }
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 130)
             }
+            .onChange(of: pageKey) { _, _ in withAnimation(.easeInOut(duration: 0.28)) { proxy.scrollTo("ozetTop", anchor: .top) } }
             .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
                 let dx = v.translation.width, dy = v.translation.height
-                guard abs(dx) > 70, abs(dx) > abs(dy) * 1.8 else { return }
+                guard abs(dx) > 60, abs(dx) > abs(dy) * 2.2 else { return }
                 swipePeriod(back: dx > 0)
             })
+            }
             .background(Glow())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -289,7 +317,7 @@ struct ActivityTab: View {
                         let d = days[i].date
                         let sel = cal.isDate(d, inSameDayAs: selDay)
                         let future = d > Date()
-                        Button { withAnimation(.easeOut(duration: 0.15)) { selDay = cal.startOfDay(for: d) } } label: {
+                        Button { let nd = cal.startOfDay(for: d); navigate(forward: nd > selDay) { selDay = nd } } label: {
                             VStack(spacing: 6) {
                                 ZStack(alignment: .bottom) {
                                     Capsule().fill(Theme.track).frame(height: 64)
@@ -363,8 +391,8 @@ struct ActivityTab: View {
                 }
                 Spacer()
                 navArrows(canForward: selDay < today,
-                          back: { selDay = Calendar.current.date(byAdding: .day, value: -1, to: selDay) ?? selDay },
-                          forward: { selDay = min(today, Calendar.current.date(byAdding: .day, value: 1, to: selDay) ?? selDay) })
+                          back: { navigate(forward: false) { selDay = Calendar.current.date(byAdding: .day, value: -1, to: selDay) ?? selDay } },
+                          forward: { navigate(forward: true) { selDay = min(today, Calendar.current.date(byAdding: .day, value: 1, to: selDay) ?? selDay) } })
             }
         }
     }
@@ -397,7 +425,7 @@ struct ActivityTab: View {
                     HStack {
                         Text(m0.formatted(.dateTime.month(.wide).year().locale(AppLang.locale))).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                         Spacer()
-                        navArrows(canForward: monthBack > 0, back: { monthBack += 1 }, forward: { monthBack = max(0, monthBack - 1) })
+                        navArrows(canForward: monthBack > 0, back: { navigate(forward: false) { monthBack += 1 } }, forward: { navigate(forward: true) { monthBack = max(0, monthBack - 1) } })
                     }
                     totals(list)
                     HStack(alignment: .bottom, spacing: 2) {
@@ -434,7 +462,7 @@ struct ActivityTab: View {
                 HStack {
                     Text(y0.formatted(.dateTime.year().locale(AppLang.locale))).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                     Spacer()
-                    navArrows(canForward: yearBack > 0, back: { yearBack += 1 }, forward: { yearBack = max(0, yearBack - 1) })
+                    navArrows(canForward: yearBack > 0, back: { navigate(forward: false) { yearBack += 1 } }, forward: { navigate(forward: true) { yearBack = max(0, yearBack - 1) } })
                 }
                 totals(list)
                 HStack(alignment: .bottom, spacing: 6) {
@@ -462,13 +490,13 @@ struct ActivityTab: View {
     /// Sağa kaydır: geçmişe; sola kaydır: ileri (bugünden öteye geçmez)
     private func swipePeriod(back: Bool) {
         let cal = Calendar.current, today = cal.startOfDay(for: Date())
-        withAnimation(.easeOut(duration: 0.2)) {
-            switch period {
-            case .day: selDay = min(today, cal.date(byAdding: .day, value: back ? -1 : 1, to: selDay) ?? selDay)
-            case .week: if back || weekBack > 0 { shiftWeek(back ? 1 : -1) }
-            case .month: monthBack = max(0, monthBack + (back ? 1 : -1))
-            case .year: yearBack = max(0, yearBack + (back ? 1 : -1))
-            }
+        switch period {
+        case .day:
+            let n = min(today, cal.date(byAdding: .day, value: back ? -1 : 1, to: selDay) ?? selDay)
+            if n != selDay { navigate(forward: !back) { selDay = n } }
+        case .week: if back || weekBack > 0 { shiftWeek(back ? 1 : -1) }
+        case .month: if back || monthBack > 0 { navigate(forward: !back) { monthBack = max(0, monthBack + (back ? 1 : -1)) } }
+        case .year: if back || yearBack > 0 { navigate(forward: !back) { yearBack = max(0, yearBack + (back ? 1 : -1)) } }
         }
     }
 
@@ -480,8 +508,8 @@ struct ActivityTab: View {
         let thisWk = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
         let wk = cal.date(byAdding: .weekOfYear, value: -nb, to: thisWk) ?? thisWk
         let d = cal.date(byAdding: .day, value: off, to: wk) ?? wk
-        weekBack = nb
-        selDay = min(cal.startOfDay(for: d), cal.startOfDay(for: Date()))
+        let newDay = min(cal.startOfDay(for: d), cal.startOfDay(for: Date()))
+        navigate(forward: by < 0) { weekBack = nb; selDay = newDay }
     }
 
     // Apple Sağlık adımları
@@ -514,7 +542,7 @@ struct ActivityTab: View {
                                 guard let frame = proxy.plotFrame else { return }
                                 let x = loc.x - geo[frame].origin.x
                                 if let d: Date = proxy.value(atX: x), let hit = health.week.first(where: { cal.isDate($0.day, inSameDayAs: d) }), hit.day <= Date() {
-                                    withAnimation(.easeOut(duration: 0.15)) { selDay = cal.startOfDay(for: hit.day) }
+                                    let nd = cal.startOfDay(for: hit.day); navigate(forward: nd > selDay) { selDay = nd }
                                 }
                             }
                         }
@@ -1215,4 +1243,17 @@ struct ActivitySettings: View {
     }
     private func head(_ t: String) -> some View { Text(t).foregroundStyle(Theme.text2) }
     private func foot(_ t: String) -> some View { Text(t).foregroundStyle(Theme.text3) }
+}
+
+
+/// Sayfa geçişi: hafifçe yana kayarken solar (yönü gezinmeye göre)
+private struct SlideFade: ViewModifier {
+    let dx: CGFloat, a: Double
+    func body(content: Content) -> some View { content.offset(x: dx).opacity(a) }
+}
+extension AnyTransition {
+    static func pageSlide(forward: Bool) -> AnyTransition {
+        .asymmetric(insertion: .modifier(active: SlideFade(dx: forward ? 44 : -44, a: 0), identity: SlideFade(dx: 0, a: 1)),
+                    removal: .modifier(active: SlideFade(dx: forward ? -44 : 44, a: 0), identity: SlideFade(dx: 0, a: 1)))
+    }
 }

@@ -2,6 +2,8 @@ import Foundation
 import CoreLocation
 import AVFoundation
 import CoreMotion
+import UserNotifications
+import UIKit
 import KrovaCore
 
 /// Aktivite türleri (web tarafıyla aynı anahtarlar). Kurallar çekirdekteki `ActivityKind` üzerinden gelir.
@@ -59,6 +61,7 @@ struct Activity: Codable, Identifiable, Hashable {
     var maxSpeed: Double = 0     // m/s
     var weakPct: Double? = nil   // GPS doğruluğu zayıf noktaların oranı (0–1)
     var baro: Bool? = nil        // yükseliş barometreden mi
+    var cutReason: String? = nil // "vehicle" (araca binilen noktada) / "idle" (hareketsiz kalınan noktada) kesildiyse
     var preview: [[Double]]? = nil   // rota küçük resmi için seyreltilmiş [enlem, boylam]
     var gpxName: String { "Aktivite_\(Session.nameFmt.string(from: start)).gpx" }
 }
@@ -94,7 +97,7 @@ enum Fmt {
 }
 
 /// Aktivite kaydı: arka planda GPS, otomatik duraklatma, kilometre başına sesli bildirim
-final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDelegate, AVSpeechSynthesizerDelegate {
+final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDelegate, AVSpeechSynthesizerDelegate, UNUserNotificationCenterDelegate {
     enum State { case idle, running, paused }
     @Published var state: State = .idle
     @Published var type: ActType = ActType(rawValue: UserDefaults.standard.string(forKey: "actType") ?? "") ?? .kosu {
@@ -121,6 +124,15 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var activities: [Activity] = []
     @Published var route: [CLLocationCoordinate2D] = []
     @Published var lastNote: String?
+    @Published var autoEnded = 0                      // otomatik bitince artar: kayıt ekranı kapansın
+    /// Otomatik bitince çağrılır (ör. Sağlık'a kaydetmek için)
+    var onAutoFinish: ((Activity) -> Void)?
+    private var vguard = VehicleGuard(kind: .run)
+    private var idle = IdleTracker()
+    private var vehicleCut: Double?, vehicleAskedAt: Date?, snoozeUntil = Date.distantPast
+    private var idleAsked = false
+    private var promptKind: String?                   // "vehicle" | "idle" | nil
+    private weak var promptAlert: UIAlertController?
     private let altimeter = CMAltimeter()
     private var baroGain = GainAccumulator(threshold: 1.0)
     private var baroRecent: [Double] = []
@@ -160,6 +172,19 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         synth.delegate = self
         load()
         recover()
+        UNUserNotificationCenter.current().delegate = self
+        registerCategories()
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.presentPendingPrompt() }
+    }
+
+    /// Bildirim düğme metinleri dile göre; her kayıt başında yeniden kaydedilir
+    private func registerCategories() {
+        func cat(_ id: String, _ yes: String, _ no: String) -> UNNotificationCategory {
+            UNNotificationCategory(identifier: id, actions: [
+                UNNotificationAction(identifier: "keep", title: yes, options: []),
+                UNNotificationAction(identifier: "end", title: no, options: [])], intentIdentifiers: [], options: [])
+        }
+        UNUserNotificationCenter.current().setNotificationCategories([cat("vehicle", L("Devam ediyor"), L("Araca bindim, bitir")), cat("idle", L("Kayda devam"), L("Bitir"))])
     }
 
     // MARK: Sinyal önizleme
@@ -178,6 +203,10 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         handle = try? FileHandle(forWritingTo: pointsURL(a.id))
         engine = DistanceEngine(kind: type.kind)
         current = a; moving = 0; nextKm = 1; kmMoving = 0; route = []; lastGood = nil; autoPaused = false; stillCount = 0; moveCount = 0
+        vguard = VehicleGuard(kind: type.kind); idle = IdleTracker(); vehicleCut = nil; vehicleAskedAt = nil
+        snoozeUntil = .distantPast; idleAsked = false; promptKind = nil
+        registerCategories()
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         saveMeta(a)
         lm.activityType = type.clType
         lm.allowsBackgroundLocationUpdates = true
@@ -198,26 +227,43 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         say("\(type.name) başladı")
     }
     func pause() { guard state == .running else { return }; tick(); engine.breakSegment(); state = .paused; say(L("Duraklatıldı")) }
-    func resume() { guard state == .paused else { return }; lastTick = Date(); lastGood = nil; engine.breakSegment(); state = .running; say(L("Devam")) }
+    func resume() { guard state == .paused else { return }; lastTick = Date(); idle.restart(at: Date().timeIntervalSince1970); vguard.reset(); lastGood = nil; engine.breakSegment(); state = .running; say(L("Devam")) }
 
     /// Bitir: GPX yaz, geçmişe ekle. Çok kısa kayıtları atar.
     @discardableResult
-    func finish() -> Activity? {
+    func finish(trimTo cut: Date? = nil, reason: String? = nil) -> Activity? {
         guard var a = current else { return nil }
         tick()
+        clearPrompt()
         timer?.invalidate(); timer = nil
         try? handle?.close(); handle = nil
         altimeter.stopRelativeAltitudeUpdates()
         lm.allowsBackgroundLocationUpdates = false
         lm.stopUpdatingLocation()
         state = .idle; current = nil; autoPaused = false
-        let pts = readPoints(a.id)
+        var pts = readPoints(a.id)
+        var trimmed = false
+        if let cut {
+            // Araca binilen / hareketsiz kalınan noktadan sonrası atılır; mesafe ve süre kalan noktalardan yeniden hesaplanır
+            let kept = pts.filter { $0.t <= cut.timeIntervalSince1970 }
+            if kept.count < pts.count {
+                pts = kept; trimmed = true
+                var eng = DistanceEngine(kind: a.type.kind)
+                for p in pts { eng.add(Fix(t: p.t, lat: p.la, lon: p.lo, hAcc: p.ha, speed: p.sp ?? -1)) }
+                a.distance = eng.distance; a.maxSpeed = eng.maxSpeed
+                moving = min(moving, max(0, cut.timeIntervalSince(a.start)))
+                var data = Data()
+                for p in pts { if let d = try? JSONEncoder().encode(p) { data.append(d); data.append(0x0A) } }
+                try? data.write(to: pointsURL(a.id))
+                a.cutReason = reason
+            }
+        }
         guard pts.count >= 2, !Validity.isTooShort(distance: a.distance, movingTime: moving) else {
             delete(a); lastNote = L("Kayıt çok kısaydı (20 m'den az ya da 15 sn'den kısa hareket), bu yüzden kaydedilmedi."); return nil
         }
         a.end = Date(timeIntervalSince1970: pts.last!.t)
         a.moving = moving
-        if baroGain.count >= 10 { a.gain = baroGain.gain; a.baro = true } else { a.gain = Self.gain(pts) }
+        if baroGain.count >= 10, !trimmed { a.gain = baroGain.gain; a.baro = true } else { a.gain = Self.gain(pts) }
         a.weakPct = Double(pts.filter { $0.ha > 30 }.count) / Double(pts.count)
         a.preview = Self.thumb(pts)
         saveMeta(a); writeGPX(a, pts)
@@ -226,6 +272,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     }
     func discard() {
         guard let a = current else { return }
+        clearPrompt()
         timer?.invalidate(); timer = nil
         try? handle?.close(); handle = nil
         altimeter.stopRelativeAltitudeUpdates()
@@ -248,6 +295,94 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         // Süre sayacı: GPS'ten bağımsız, her saniye akar. Duraklatılmış / otomatik duraklamış süre sayılmaz.
         let now = Date(), dt = now.timeIntervalSince(lastTick); lastTick = now
         if state == .running, !(autoPause && autoPaused) { moving += max(dt, 0) }
+        guard state == .running else { return }
+        // Araç hızı sorusu cevaplanmazsa 3 dk sonra araca binilen noktada bitir
+        if let cut = vehicleCut, let asked = vehicleAskedAt, now.timeIntervalSince(asked) >= 180 {
+            autoFinish(cut: Date(timeIntervalSince1970: cut), reason: "vehicle"); return
+        }
+        // Unutulan kayıt: uyar, cevap gelmezse son hareket anında bitir
+        let idleFor = idle.idleSeconds(now: now.timeIntervalSince1970)
+        if idleFor >= type.kind.idleFinishAfter, let t = idle.anchorTime {
+            autoFinish(cut: Date(timeIntervalSince1970: t), reason: "idle"); return
+        }
+        if !idleAsked, promptKind == nil, idleFor >= type.kind.idleNotifyAfter { idleAsked = true; askIdle(minutes: Int(idleFor / 60)) }
+    }
+
+    // MARK: Araç hızı ve unutulan kayıt: sor, cevap gelmezse kes ve bitir
+    private func askVehicle(since t: Double) {
+        guard promptKind == nil else { vguard.reset(); return }   // başka soru açıkken tespit yeniden silahlanır
+        vehicleCut = t; vehicleAskedAt = Date()
+        ask("vehicle", title: L("Araç hızında gidiyorsun"),
+            message: L("Hızın araç hızına çıktı. Aktivite devam ediyor mu, yoksa araca mı bindin?"),
+            yes: L("Devam ediyor"), no: L("Araca bindim, bitir"))
+    }
+    private func askIdle(minutes: Int) {
+        ask("idle", title: L("Kayıt hâlâ açık"),
+            message: LF("%d dakikadır yerinde duruyorsun. Kaydı bitirelim mi?", minutes),
+            yes: L("Kayda devam"), no: L("Bitir"))
+    }
+    private func ask(_ kind: String, title: String, message: String, yes: String, no: String) {
+        promptKind = kind
+        let c = UNMutableNotificationContent()
+        c.title = title; c.body = message; c.sound = .default; c.categoryIdentifier = kind
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "krova-" + kind, content: c, trigger: nil))
+        if UIApplication.shared.applicationState == .active { presentPrompt() }
+    }
+    /// Uygulama öne gelince bekleyen soruyu göster
+    private func presentPendingPrompt() { if promptKind != nil, promptAlert == nil { presentPrompt() } }
+    private func presentPrompt() {
+        guard let kind = promptKind, state == .running else { return }
+        let vehicle = kind == "vehicle"
+        let a = UIAlertController(title: vehicle ? L("Araç hızında gidiyorsun") : L("Kayıt hâlâ açık"),
+                                  message: vehicle ? L("Hızın araç hızına çıktı. Aktivite devam ediyor mu, yoksa araca mı bindin?")
+                                                   : LF("%d dakikadır yerinde duruyorsun. Kaydı bitirelim mi?", Int(idle.idleSeconds(now: Date().timeIntervalSince1970) / 60)),
+                                  preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: vehicle ? L("Devam ediyor") : L("Kayda devam"), style: .default) { [weak self] _ in self?.answer(keep: true) })
+        a.addAction(UIAlertAction(title: vehicle ? L("Araca bindim, bitir") : L("Bitir"), style: .destructive) { [weak self] _ in self?.answer(keep: false) })
+        guard var vc = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let p = vc.presentedViewController { if p is UIAlertController { return }; vc = p }
+        promptAlert = a
+        vc.present(a, animated: true)
+    }
+    private func answer(keep: Bool) {
+        guard let kind = promptKind else { return }
+        if keep {
+            if kind == "vehicle" { vehicleCut = nil; vehicleAskedAt = nil; snoozeUntil = Date().addingTimeInterval(600); vguard.reset() }
+            else { idle.restart(at: Date().timeIntervalSince1970); idleAsked = false }
+            clearPrompt()
+        } else if kind == "vehicle", let cut = vehicleCut {
+            autoFinish(cut: Date(timeIntervalSince1970: cut), reason: "vehicle")
+        } else if let t = idle.anchorTime {
+            autoFinish(cut: Date(timeIntervalSince1970: t), reason: "idle")
+        } else { clearPrompt() }
+    }
+    private func clearPrompt() {
+        promptKind = nil
+        promptAlert?.dismiss(animated: true); promptAlert = nil
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["krova-vehicle", "krova-idle"])
+    }
+    private func autoFinish(cut: Date, reason: String) {
+        guard state != .idle else { return }
+        let a = finish(trimTo: cut, reason: reason)
+        autoEnded += 1
+        guard let a else { return }
+        onAutoFinish?(a)
+        let c = UNMutableNotificationContent()
+        c.title = L("Aktivite kaydedildi")
+        c.body = reason == "vehicle" ? L("Araca binilen noktada kesildi.") : L("Hareketsiz kalınan noktada kesildi.")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "krova-done", content: c, trigger: nil))
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) {
+        h(UIApplication.shared.applicationState == .active ? [] : [.banner, .sound])
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler h: @escaping () -> Void) {
+        let id = response.actionIdentifier
+        DispatchQueue.main.async { [weak self] in
+            if id == "keep" { self?.answer(keep: true) } else if id == "end" { self?.answer(keep: false) }
+            h()
+        }
     }
 
     // MARK: Konum
@@ -270,6 +405,10 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         speed = v.map { $0 < type.stopSpeed ? 0 : $0 }
 
         guard var a = current, let h = handle else { return }
+        if state == .running, l.horizontalAccuracy <= 30 {
+            idle.add(Fix(t: l.timestamp.timeIntervalSince1970, lat: l.coordinate.latitude, lon: l.coordinate.longitude, hAcc: l.horizontalAccuracy, speed: l.speed))
+            if vehicleCut == nil, Date() >= snoozeUntil, l.speed >= 0, let t = vguard.add(t: l.timestamp.timeIntervalSince1970, speed: l.speed) { askVehicle(since: t) }
+        }
         // Otomatik duraklatma: yalnızca birkaç saniyedir iyi sinyal VE gerçekten yer değiştirmiyorsa
         if !autoPause { autoPaused = false; stillCount = 0; moveCount = 0 }
         else if state == .running, l.horizontalAccuracy <= 30 {

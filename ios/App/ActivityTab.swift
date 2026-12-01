@@ -193,6 +193,7 @@ struct ActivityTab: View {
         .alert(L("Kayıt kaydedilmedi"), isPresented: Binding(get: { act.lastNote != nil }, set: { if !$0 { act.lastNote = nil } })) {
             Button(L("Tamam")) {}
         } message: { Text(act.lastNote ?? "") }
+        .onChange(of: act.autoEnded) { _, _ in showRecord = false }
         .onAppear { health.refresh(); health.loadWeek(containing: selDay, force: true); loadDaySteps(); if act.state != .idle { showRecord = true } }
         .onChange(of: selDay) { _, d in
             loadDaySteps()
@@ -764,6 +765,7 @@ struct ActivityDetail: View {
                         }
                     }
                     typeSuggestion
+                    cutNote
                     statsPanel
                     qualityNote
                     VStack(spacing: 10) {
@@ -837,6 +839,14 @@ struct ActivityDetail: View {
             } else {
                 Theme.card.frame(height: 220).overlay(ProgressView())
             }
+        }
+    }
+
+    /// Araca binilen / hareketsiz kalınan noktada kesilmiş kayıt notu
+    @ViewBuilder private var cutNote: some View {
+        if let r = a.cutReason {
+            Label(r == "vehicle" ? L("Araca binilen noktada kesildi.") : L("Hareketsiz kalınan noktada kesildi."), systemImage: "scissors")
+                .font(.footnote).foregroundStyle(Theme.text2)
         }
     }
 

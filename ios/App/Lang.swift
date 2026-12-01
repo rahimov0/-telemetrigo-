@@ -25,6 +25,12 @@ func L(_ s: String) -> String { AppLang.isEnglish ? (enStrings[s] ?? s) : s }
 func LF(_ s: String, _ args: CVarArg...) -> String { String(format: L(s), arguments: args) }
 
 private let enPairs: [(String, String)] = [
+    ("Araç hızında gidiyorsun", "You're moving at vehicle speed"),
+    ("Hızın araç hızına çıktı. Aktivite devam ediyor mu, yoksa araca mı bindin?", "Your speed looks like a vehicle's. Is the activity still going, or did you get in a vehicle?"),
+    ("Devam ediyor", "Still going"), ("Araca bindim, bitir", "I got in a vehicle, finish"),
+    ("Kayıt hâlâ açık", "Recording is still on"), ("%d dakikadır yerinde duruyorsun. Kaydı bitirelim mi?", "You haven't moved for %d minutes. Finish the recording?"),
+    ("Kayda devam", "Keep recording"), ("Aktivite kaydedildi", "Activity saved"),
+    ("Araca binilen noktada kesildi.", "Cut at the point where you got in a vehicle."), ("Hareketsiz kalınan noktada kesildi.", "Cut at the point where you stopped moving."),
     ("dakika", "min"), ("dk", "min"), ("maks", "max"), ("Mesafe", "Distance"),
     ("Yeni sürüm mevcut", "New version available"), ("Güncelle", "Update"), ("Sürüm %@ App Store'da", "Version %@ is on the App Store"),
     ("Adım kartını göster", "Show steps card"), ("Adım", "Steps"), ("Adımlar", "Steps"), ("Adını yaz", "Enter a name"),

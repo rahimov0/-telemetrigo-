@@ -56,6 +56,10 @@ final class AppModel: ObservableObject {
         gopro.onEncodingChange = { [weak self] on, t in
             self?.rec.mark(on ? "camstart" : "camstop", at: t)
         }
+        activity.onAutoFinish = { [weak self] a in
+            guard let self else { return }
+            self.health.save(a, points: self.activity.readPoints(a.id))
+        }
     }
 
     var recording: Bool { rec.current != nil }

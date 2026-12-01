@@ -111,6 +111,8 @@ struct RootView: View {
             }
             FloatingTabBar(selection: $model.tab)
         }
+        // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
+        .id(langPref)
         .background(Theme.bg.ignoresSafeArea())
         .overlay(alignment: .top) { UpdateBanner() }
         .fullScreenCover(item: $model.videoRoute) { VideoCover(v: $0).environmentObject(model) }

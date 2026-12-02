@@ -19,6 +19,8 @@ extension Color {
 }
 
 enum Theme {
+    /// Yüzen sekme çubuğunun kapladığı yükseklik (içteki ekranların alt boşluğu için)
+    static let tabBarSpace: CGFloat = 74
     static let accent = Color(dark: UIColor(white: 0.98, alpha: 1), light: UIColor(white: 0.07, alpha: 1))
     static let acc = Color(red: 1, green: 0.353, blue: 0.122)         // #FF5A1F (yalnızca aktivite vurgusu)
     static let onAcc = Color(red: 0.10, green: 0.04, blue: 0.01)

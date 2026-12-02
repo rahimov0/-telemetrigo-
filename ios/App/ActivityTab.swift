@@ -242,7 +242,7 @@ struct ActivityTab: View {
                         Text(act.state == .idle ? L("Kayda başla") : LF("Kayda dön · %@", Fmt.dur(act.moving))).monospacedDigit()
                     }.font(.headline).foregroundStyle(Theme.onAcc).padding(.horizontal, 28).frame(height: 56)
                         .background(Theme.acc, in: Capsule()).shadow(color: Theme.acc.opacity(0.45), radius: 16, y: 4)
-                }.padding(.bottom, 10)
+                }.padding(.bottom, 10 + Theme.tabBarSpace)
             }
         }
         .fullScreenCover(isPresented: $showRecord) {

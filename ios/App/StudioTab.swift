@@ -62,7 +62,7 @@ struct StudioTab: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24 + Theme.tabBarSpace)
         }
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $picked) { a in

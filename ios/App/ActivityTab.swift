@@ -116,8 +116,7 @@ struct ActivityTab: View {
     @State private var selDay = Calendar.current.startOfDay(for: Date())
     @State private var daySteps = 0
     @State private var weekBack = 0
-    @State private var slideFwd = true      // gezinme yönü: ileri (yeni) = içerik sağdan gelir
-    @State private var dragX: CGFloat = 0   // parmağı izleyen içerik kayması
+    @Namespace private var pickerNS
 
     enum Period: String, CaseIterable { case day = "Gün", week = "Hafta", month = "Ay", year = "Yıl" }
     @State private var period: Period = .day
@@ -127,105 +126,94 @@ struct ActivityTab: View {
     private var group: ActivityGroup { groupRaw == "drive" ? .drive : .sport }
     /// Seçili gruba (Spor / Sürüş) ait aktiviteler; iki grup hiçbir yerde karışmaz
     private var acts: [Activity] { act.activities.filter { $0.type.kind.group == group } }
-    /// Sayfa kimliği: değişince içerik yana kayar. Hafta görünümünde gün seçimi sayfayı kaydırmaz.
-    private var pageKey: String {
+    // MARK: Sayfa gezinmesi (Fitness gibi: yatay sayfalar, her sayfanın kendi dikey kaydırması)
+    private var isoCal: Calendar { var c = Calendar(identifier: .iso8601); c.locale = Locale(identifier: "tr_TR"); return c }
+    private var today0: Date { Calendar.current.startOfDay(for: Date()) }
+    private func dayFor(_ back: Int) -> Date { Calendar.current.date(byAdding: .day, value: -back, to: today0) ?? today0 }
+    private func backOfDay(_ d: Date) -> Int { max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: d), to: today0).day ?? 0) }
+    private func weekStart(_ back: Int) -> Date {
+        let thisWk = isoCal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        return isoCal.date(byAdding: .weekOfYear, value: -back, to: thisWk) ?? thisWk
+    }
+    /// Hafta sayfasında seçili gün: seçili günün hafta içindeki sırası korunur, bugünden ileri geçmez
+    private func weekSelDay(_ back: Int) -> Date {
+        let off = isoCal.dateComponents([.day], from: isoCal.dateInterval(of: .weekOfYear, for: selDay)?.start ?? selDay, to: selDay).day ?? 0
+        let d = isoCal.date(byAdding: .day, value: off, to: weekStart(back)) ?? weekStart(back)
+        return min(isoCal.startOfDay(for: d), today0)
+    }
+    private var curBack: Int {
+        switch period { case .day: return backOfDay(selDay); case .week: return weekBack; case .month: return monthBack; case .year: return yearBack }
+    }
+    /// Seçili dönem türünde geriye gidilebilecek sayfa sayısı: en eski kayda kadar, en az birkaç sayfa
+    private var pageCount: Int {
+        let cal = Calendar.current, e = acts.map { $0.start }.min()
+        func span(_ c: Calendar.Component, _ minimum: Int) -> Int {
+            guard let e else { return minimum }
+            return max(minimum, (cal.dateComponents([c], from: e, to: Date()).value(for: c) ?? 0) + 1)
+        }
+        let n: Int
         switch period {
-        case .day: return "d-\(Int(selDay.timeIntervalSince1970))-\(groupRaw)"
-        case .week: return "w-\(weekBack)-\(groupRaw)"
-        case .month: return "m-\(monthBack)-\(groupRaw)"
-        case .year: return "y-\(yearBack)-\(groupRaw)"
+        case .day: n = min(span(.day, 60), 3000)
+        case .week: n = span(.weekOfYear, 26)
+        case .month: n = span(.month, 12)
+        case .year: n = span(.year, 3)
+        }
+        return max(n, curBack + 1)
+    }
+    private func setBack(_ b: Int) {
+        let b = max(0, b)
+        switch period {
+        case .day: selDay = dayFor(b)
+        case .week: weekBack = b; selDay = weekSelDay(b)
+        case .month: monthBack = b
+        case .year: yearBack = b
         }
     }
-    /// Yönü önce yazar, değişikliği bir sonraki turda yapar: çıkan sayfa da doğru yöne kaysın
-    private func navigate(forward: Bool, _ change: @escaping () -> Void) {
-        slideFwd = forward
-        UISelectionFeedbackGenerator().selectionChanged()
-        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { dragX = 0; change() } }
+    private func posBinding(_ count: Int) -> Binding<Int> {
+        Binding(get: { count - 1 - min(curBack, count - 1) },
+                set: { n in let b = count - 1 - n; if b != curBack { UISelectionFeedbackGenerator().selectionChanged(); setBack(b) } })
     }
-    /// Hedef kartı: seçili dönem (gün/hafta/ay/yıl) için; geçmiş dönemlerde o dönemin sonucu gösterilir
-    @ViewBuilder private var goalsCard: some View {
+    private func go(_ back: Int) { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.easeInOut(duration: 0.3)) { setBack(back) } }
+
+    /// Hedef kartı: o sayfanın dönemi için; geçmiş dönemlerde o dönemin sonucu gösterilir
+    @ViewBuilder private func goalsCard(_ back: Int) -> some View {
         let cal = GoalEngine.calendar, now = Date()
         let gp: GoalPeriod = { switch period { case .day: return .day; case .week: return .week; case .month: return .month; case .year: return .year } }()
         let cur = GoalEngine.interval(gp, containing: now).start
         let ref: Date = {
             switch period {
-            case .day: return selDay
-            case .week: return cal.date(byAdding: .weekOfYear, value: -weekBack, to: cur) ?? cur
-            case .month: return cal.date(byAdding: .month, value: -monthBack, to: cur) ?? cur
-            case .year: return cal.date(byAdding: .year, value: -yearBack, to: cur) ?? cur
+            case .day: return dayFor(back)
+            case .week: return cal.date(byAdding: .weekOfYear, value: -back, to: cur) ?? cur
+            case .month: return cal.date(byAdding: .month, value: -back, to: cur) ?? cur
+            case .year: return cal.date(byAdding: .year, value: -back, to: cur) ?? cur
             }
         }()
         GoalsCard(period: gp, ref: ref, group: group,
                   acts: act.activities.map { GoalActivity(start: $0.start, kind: $0.type.kind, distance: $0.distance, moving: $0.moving, gain: $0.gain, kcal: Cal.active($0)) })
     }
-    private var dayList: [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: selDay) } }
+    private func stepsFor(_ d: Date) -> Int {
+        if Calendar.current.isDate(d, inSameDayAs: selDay) { return daySteps }
+        return health.week.first(where: { Calendar.current.isDate($0.day, inSameDayAs: d) })?.steps ?? 0
+    }
+    private func dayList(_ d: Date) -> [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: d) } }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Color.clear.frame(height: 0).id("ozetTop")
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     header
                     periodPicker
-                    // Gün / hafta / ay / yıl değişince içerik yana kayarak değişir; yükseklik aniden küçülüp sayfayı zıplatmasın diye alt sınırı var
-                    ZStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            switch period {
-                            case .day:
-                                dayNav
-                                if group == .sport { todayCard }
-                                goalsCard
-                                if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
-                                dayActivities
-                            case .week:
-                                weekCard
-                                goalsCard
-                                if group == .sport { todayCard }
-                                if group == .sport && (period == .day || period == .week) && HealthManager.available && showSteps { stepsCard }
-                                dayActivities
-                            case .month:
-                                monthCard
-                                goalsCard
-                            case .year:
-                                yearCard
-                                goalsCard
-                            }
-                        }
-                        .offset(x: dragX)
-                        .opacity(1 - min(0.35, Double(abs(dragX)) / 300))
-                        .id(pageKey)
-                        .transition(.pageSlide(forward: slideFwd))
+                    rangeBar
+                }.padding(.horizontal, 16).padding(.top, 8)
+                let count = pageCount
+                TabView(selection: posBinding(count)) {
+                    ForEach(0..<count, id: \.self) { i in
+                        pageView(back: count - 1 - i).tag(i)
                     }
-                    .frame(minHeight: 520, alignment: .top)
-                    if act.activities.isEmpty {
-                        Panel {
-                            VStack(spacing: 8) {
-                                Image(systemName: "figure.run").font(.system(size: 32, weight: .bold)).foregroundStyle(Theme.acc)
-                                Text(L("İlk aktiviteni kaydet")).font(.headline).foregroundStyle(Theme.text)
-                                Text(L("Yürüyüş, koşu, bisiklet ya da motor sürüşünü başlat; rota ve değerler burada birikir.")).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(Theme.text2)
-                            }.frame(maxWidth: .infinity).padding(.vertical, 10)
-                        }
-                    }
-                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
-            }
-            .onChange(of: pageKey) { _, _ in withAnimation(.easeInOut(duration: 0.28)) { proxy.scrollTo("ozetTop", anchor: .top) } }
-            .simultaneousGesture(DragGesture(minimumDistance: 16)
-                .onChanged { v in
-                    let dx = v.translation.width, dy = v.translation.height
-                    // Yalnızca belirgin yatay hareketlerde içerik parmağı izler; dikey kaydırmaya karışmaz
-                    guard abs(dx) > 12, abs(dx) > abs(dy) * 1.6 else { if dragX != 0 && abs(dy) > abs(dx) { dragX = 0 }; return }
-                    dragX = canSwipe(back: dx > 0) ? dx * 0.55 : dx * 0.12     // gidilecek yer yoksa direnç
                 }
-                .onEnded { v in
-                    let dx = v.translation.width, dy = v.translation.height
-                    if abs(dx) > 70, abs(dx) > abs(dy) * 1.8, canSwipe(back: dx > 0) {
-                        swipePeriod(back: dx > 0)
-                        // Güvence: sayfa değişmediyse içerik yerine otursun
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if dragX != 0 { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { dragX = 0 } } }
-                    }
-                    else { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { dragX = 0 } }
-                })
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .id("\(period.rawValue)-\(groupRaw)")
+                .transition(.opacity)
             }
             .background(Glow())
             .navigationBarTitleDisplayMode(.inline)
@@ -235,7 +223,7 @@ struct ActivityTab: View {
                 }
             }
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
-            .safeAreaInset(edge: .bottom) {
+            .overlay(alignment: .bottom) {
                 Button { showRecord = true } label: {
                     HStack(spacing: 8) {
                         Image(systemName: act.state == .idle ? "record.circle" : "waveform.path.ecg")
@@ -279,8 +267,8 @@ struct ActivityTab: View {
     }
 
     // Bugün: kalori, süre, adım hedefleri
-    private var todayCard: some View {
-        let list = dayList
+    private func todayCard(_ selDay: Date) -> some View {
+        let list = dayList(selDay)
         let own = list.reduce(0.0) { $0 + (Cal.active($1) ?? 0) }
         // Sağlık'ta o günün aktif enerjisi varsa (Apple Watch dahil) o geçerli; yoksa kendi hesabımız
         let dk = Calendar.current.startOfDay(for: selDay)
@@ -288,7 +276,7 @@ struct ActivityTab: View {
         let fromHealth = hk >= 1
         let kcal = fromHealth ? hk : own
         let mins = list.reduce(0.0) { $0 + $1.moving } / 60
-        let steps = Double(daySteps)
+        let steps = Double(stepsFor(selDay))
         let isToday = Calendar.current.isDateInToday(selDay)
         return Panel {
             VStack(alignment: .leading, spacing: 16) {
@@ -321,10 +309,9 @@ struct ActivityTab: View {
     }
 
     // Haftalık özet: günlere dokununca aşağıdaki özet ve liste o güne geçer; oklarla önceki haftalar
-    private var weekCard: some View {
-        var cal = Calendar(identifier: .iso8601); cal.locale = Locale(identifier: "tr_TR")
-        let thisWk = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-        let wk = cal.date(byAdding: .weekOfYear, value: -weekBack, to: thisWk) ?? thisWk
+    private func weekCard(_ weekBack: Int, _ selDay: Date) -> some View {
+        let cal = isoCal
+        let wk = weekStart(weekBack)
         let wkEnd = cal.date(byAdding: .day, value: 7, to: wk) ?? wk
         let w = acts.filter { $0.start >= wk && $0.start < wkEnd }
         let days = (0..<7).map { i -> (date: Date, km: Double) in
@@ -332,15 +319,8 @@ struct ActivityTab: View {
             return (d0, w.filter { $0.start >= d0 && $0.start < d1 }.reduce(0) { $0 + $1.distance } / Units.distDiv)
         }
         let mx = max(days.map { $0.km }.max() ?? 0, 0.1)
-        let title = weekBack == 0 ? L("Bu hafta") : weekBack == 1 ? L("Geçen hafta") : LF("%@ haftası", wk.formatted(.dateTime.day().month(.abbreviated).locale(AppLang.locale)))
         return Panel {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(title).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                    Spacer()
-                    Button { shiftWeek(1) } label: { Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card2, in: Circle()) }.buttonStyle(.plain)
-                    Button { shiftWeek(-1) } label: { Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card2, in: Circle()) }.buttonStyle(.plain).opacity(weekBack == 0 ? 0.3 : 1).disabled(weekBack == 0)
-                }.foregroundStyle(Theme.text)
                 HStack(alignment: .top) {
                     StatCell(label: L("Mesafe"), value: Fmt.km(w.reduce(0) { $0 + $1.distance }), unit: Units.distUnit, tint: Theme.cDist, big: true)
                     StatCell(label: L("Süre"), value: Fmt.dur(w.reduce(0) { $0 + $1.moving }), tint: Theme.cTime, big: true)
@@ -351,7 +331,7 @@ struct ActivityTab: View {
                         let d = days[i].date
                         let sel = cal.isDate(d, inSameDayAs: selDay)
                         let future = d > Date()
-                        Button { let nd = cal.startOfDay(for: d); navigate(forward: nd > selDay) { selDay = nd } } label: {
+                        Button { let nd = cal.startOfDay(for: d); UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.easeInOut(duration: 0.2)) { self.selDay = nd } } label: {
                             VStack(spacing: 6) {
                                 ZStack(alignment: .bottom) {
                                     Capsule().fill(Theme.track).frame(height: 64)
@@ -389,22 +369,100 @@ struct ActivityTab: View {
     private var periodPicker: some View {
         HStack(spacing: 0) {
             ForEach(Period.allCases, id: \.self) { p in
-                Button { withAnimation(.easeOut(duration: 0.15)) { period = p } } label: {
-                    VStack(spacing: 8) {
-                        Text(L(p.rawValue)).font(.subheadline.weight(.semibold)).foregroundStyle(period == p ? Theme.text : Theme.text3)
-                        Rectangle().fill(period == p ? Theme.acc : .clear).frame(height: 2)
-                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { period = p } } label: {
+                    Text(L(p.rawValue)).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(period == p ? Theme.text : Theme.text3)
+                        .frame(maxWidth: .infinity).frame(height: 34).contentShape(Capsule())
+                        .background { if period == p { Capsule().fill(Theme.card2).matchedGeometryEffect(id: "periodPill", in: pickerNS) } }
                 }.buttonStyle(.plain)
             }
-        }
+        }.padding(3).background(Theme.card, in: Capsule())
     }
 
-    private func navArrows(canForward: Bool, back: @escaping () -> Void, forward: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card2, in: Circle()) }.buttonStyle(.plain)
-            Button(action: forward) { Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card2, in: Circle()) }
-                .buttonStyle(.plain).opacity(canForward ? 1 : 0.3).disabled(!canForward)
-        }.foregroundStyle(Theme.text)
+    /// Sabit tarih çubuğu: sayfalar kayarken yerinde durur, başlık değişir
+    private var rangeTexts: (String, String) {
+        let loc = AppLang.locale
+        switch period {
+        case .day:
+            let d = selDay
+            return (Calendar.current.isDateInToday(d) ? L("Bugün") : d.formatted(.dateTime.weekday(.wide).locale(loc)),
+                    d.formatted(.dateTime.day().month(.wide).year().locale(loc)))
+        case .week:
+            let a = weekStart(weekBack), b = isoCal.date(byAdding: .day, value: 6, to: a) ?? a
+            let title = weekBack == 0 ? L("Bu hafta") : weekBack == 1 ? L("Geçen hafta") : LF("%@ haftası", a.formatted(.dateTime.day().month(.abbreviated).locale(loc)))
+            return (title, a.formatted(.dateTime.day().month(.abbreviated).locale(loc)) + " – " + b.formatted(.dateTime.day().month(.abbreviated).year().locale(loc)))
+        case .month:
+            let thisM = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+            let m = Calendar.current.date(byAdding: .month, value: -monthBack, to: thisM) ?? thisM
+            return (m.formatted(.dateTime.month(.wide).locale(loc)), m.formatted(.dateTime.year().locale(loc)))
+        case .year:
+            let thisY = Calendar.current.dateInterval(of: .year, for: Date())?.start ?? Date()
+            let y = Calendar.current.date(byAdding: .year, value: -yearBack, to: thisY) ?? thisY
+            return (y.formatted(.dateTime.year().locale(loc)), "")
+        }
+    }
+    private var rangeBar: some View {
+        let t = rangeTexts, back = curBack, count = pageCount
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(t.0).font(.title2.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                if !t.1.isEmpty { Text(t.1).font(.subheadline).foregroundStyle(Theme.text2).lineLimit(1) }
+            }
+            .contentTransition(.opacity).animation(.easeInOut(duration: 0.18), value: t.0 + t.1)
+            Spacer(minLength: 8)
+            if back > 0 {
+                Button { go(0) } label: {
+                    Text(L("Bugün")).font(.caption.weight(.bold)).foregroundStyle(Theme.acc).padding(.horizontal, 12).frame(height: 32)
+                        .background(Theme.acc.opacity(0.15), in: Capsule())
+                }.buttonStyle(.plain).transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+            HStack(spacing: 6) {
+                Button { go(back + 1) } label: { Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card, in: Circle()) }
+                    .buttonStyle(.plain).opacity(back < count - 1 ? 1 : 0.3).disabled(back >= count - 1)
+                Button { go(back - 1) } label: { Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card, in: Circle()) }
+                    .buttonStyle(.plain).opacity(back > 0 ? 1 : 0.3).disabled(back == 0)
+            }.foregroundStyle(Theme.text)
+        }
+        .animation(.easeInOut(duration: 0.2), value: back > 0)
+    }
+
+    /// Tek sayfa: kendi dikey kaydırması vardır; yana kaydırırken diğer sayfaların kaydırma konumu karışmaz
+    @ViewBuilder private func pageView(back: Int) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                switch period {
+                case .day:
+                    let d = dayFor(back)
+                    if group == .sport { todayCard(d) }
+                    goalsCard(back)
+                    if group == .sport && HealthManager.available && showSteps { stepsCard(d) }
+                    dayActivities(d)
+                case .week:
+                    let d = weekSelDay(back)
+                    weekCard(back, d)
+                    goalsCard(back)
+                    if group == .sport { todayCard(d) }
+                    if group == .sport && HealthManager.available && showSteps { stepsCard(d) }
+                    dayActivities(d)
+                case .month:
+                    monthCard(back)
+                    goalsCard(back)
+                case .year:
+                    yearCard(back)
+                    goalsCard(back)
+                }
+                if act.activities.isEmpty {
+                    Panel {
+                        VStack(spacing: 8) {
+                            Image(systemName: "figure.run").font(.system(size: 32, weight: .bold)).foregroundStyle(Theme.acc)
+                            Text(L("İlk aktiviteni kaydet")).font(.headline).foregroundStyle(Theme.text)
+                            Text(L("Yürüyüş, koşu, bisiklet ya da motor sürüşünü başlat; rota ve değerler burada birikir.")).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(Theme.text2)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }
+                }
+            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // kayıt düğmesi ve sekme çubuğu için pay
+        }
+        .scrollIndicators(.hidden)
     }
 
     private func totals(_ list: [Activity]) -> some View {
@@ -415,25 +473,9 @@ struct ActivityTab: View {
         }
     }
 
-    private var dayNav: some View {
-        let today = Calendar.current.startOfDay(for: Date())
-        return Panel {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Calendar.current.isDateInToday(selDay) ? L("Bugün") : selDay.formatted(.dateTime.weekday(.wide).locale(AppLang.locale))).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                    Text(selDay.formatted(.dateTime.day().month(.wide).year().locale(AppLang.locale))).font(.subheadline).foregroundStyle(Theme.text2)
-                }
-                Spacer()
-                navArrows(canForward: selDay < today,
-                          back: { navigate(forward: false) { selDay = Calendar.current.date(byAdding: .day, value: -1, to: selDay) ?? selDay } },
-                          forward: { navigate(forward: true) { selDay = min(today, Calendar.current.date(byAdding: .day, value: 1, to: selDay) ?? selDay) } })
-            }
-        }
-    }
-
-    @ViewBuilder private var dayActivities: some View {
-        if !dayList.isEmpty {
-            ForEach(dayList) { a in
+    @ViewBuilder private func dayActivities(_ selDay: Date) -> some View {
+        if !dayList(selDay).isEmpty {
+            ForEach(dayList(selDay)) { a in
                 NavigationLink(value: a) { ActivityCard(act: act, a: a) }.buttonStyle(.plain)
             }
         } else if !act.activities.isEmpty {
@@ -441,7 +483,7 @@ struct ActivityTab: View {
         }
     }
 
-    private var monthCard: some View {
+    private func monthCard(_ monthBack: Int) -> some View {
         let cal = Calendar.current
         let thisM = cal.dateInterval(of: .month, for: Date())?.start ?? Date()
         let m0 = cal.date(byAdding: .month, value: -monthBack, to: thisM) ?? thisM
@@ -456,11 +498,6 @@ struct ActivityTab: View {
         return VStack(alignment: .leading, spacing: 14) {
             Panel {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text(m0.formatted(.dateTime.month(.wide).year().locale(AppLang.locale))).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                        Spacer()
-                        navArrows(canForward: monthBack > 0, back: { navigate(forward: false) { monthBack += 1 } }, forward: { navigate(forward: true) { monthBack = max(0, monthBack - 1) } })
-                    }
                     totals(list)
                     HStack(alignment: .bottom, spacing: 2) {
                         ForEach(0..<n, id: \.self) { i in
@@ -480,7 +517,7 @@ struct ActivityTab: View {
         }
     }
 
-    private var yearCard: some View {
+    private func yearCard(_ yearBack: Int) -> some View {
         let cal = Calendar.current
         let thisY = cal.dateInterval(of: .year, for: Date())?.start ?? Date()
         let y0 = cal.date(byAdding: .year, value: -yearBack, to: thisY) ?? thisY
@@ -493,19 +530,14 @@ struct ActivityTab: View {
         let mx = max(months.map { $0.km }.max() ?? 0, 0.1)
         return Panel {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text(y0.formatted(.dateTime.year().locale(AppLang.locale))).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                    Spacer()
-                    navArrows(canForward: yearBack > 0, back: { navigate(forward: false) { yearBack += 1 } }, forward: { navigate(forward: true) { yearBack = max(0, yearBack - 1) } })
-                }
                 totals(list)
                 HStack(alignment: .bottom, spacing: 6) {
                     ForEach(months.indices, id: \.self) { i in
                         let m = months[i]
                         Button {
                             let nowM = cal.dateInterval(of: .month, for: Date())?.start ?? Date()
-                            monthBack = max(0, cal.dateComponents([.month], from: m.date, to: nowM).month ?? 0)
-                            period = .month
+                            self.monthBack = max(0, cal.dateComponents([.month], from: m.date, to: nowM).month ?? 0)
+                            self.period = .month
                         } label: {
                             VStack(spacing: 6) {
                                 ZStack(alignment: .bottom) {
@@ -521,43 +553,8 @@ struct ActivityTab: View {
         }
     }
 
-    /// Sağa kaydır: geçmişe; sola kaydır: ileri (bugünden öteye geçmez)
-    /// Bu yönde gidilecek bir sayfa var mı (bugünden ileri gidilemez)
-    private func canSwipe(back: Bool) -> Bool {
-        if back { return true }
-        switch period {
-        case .day: return selDay < Calendar.current.startOfDay(for: Date())
-        case .week: return weekBack > 0
-        case .month: return monthBack > 0
-        case .year: return yearBack > 0
-        }
-    }
-    private func swipePeriod(back: Bool) {
-        let cal = Calendar.current, today = cal.startOfDay(for: Date())
-        switch period {
-        case .day:
-            let n = min(today, cal.date(byAdding: .day, value: back ? -1 : 1, to: selDay) ?? selDay)
-            if n != selDay { navigate(forward: !back) { selDay = n } }
-        case .week: if back || weekBack > 0 { shiftWeek(back ? 1 : -1) }
-        case .month: if back || monthBack > 0 { navigate(forward: !back) { monthBack = max(0, monthBack + (back ? 1 : -1)) } }
-        case .year: if back || yearBack > 0 { navigate(forward: !back) { yearBack = max(0, yearBack + (back ? 1 : -1)) } }
-        }
-    }
-
-    private func shiftWeek(_ by: Int) {
-        let nb = max(0, weekBack + by)
-        guard nb != weekBack else { return }
-        var cal = Calendar(identifier: .iso8601); cal.locale = Locale(identifier: "tr_TR")
-        let off = cal.dateComponents([.day], from: cal.dateInterval(of: .weekOfYear, for: selDay)?.start ?? selDay, to: selDay).day ?? 0
-        let thisWk = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-        let wk = cal.date(byAdding: .weekOfYear, value: -nb, to: thisWk) ?? thisWk
-        let d = cal.date(byAdding: .day, value: off, to: wk) ?? wk
-        let newDay = min(cal.startOfDay(for: d), cal.startOfDay(for: Date()))
-        navigate(forward: by < 0) { weekBack = nb; selDay = newDay }
-    }
-
     // Apple Sağlık adımları
-    private var stepsCard: some View {
+    private func stepsCard(_ selDay: Date) -> some View {
         Panel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -586,7 +583,7 @@ struct ActivityTab: View {
                                 guard let frame = proxy.plotFrame else { return }
                                 let x = loc.x - geo[frame].origin.x
                                 if let d: Date = proxy.value(atX: x), let hit = health.week.first(where: { cal.isDate($0.day, inSameDayAs: d) }), hit.day <= Date() {
-                                    let nd = cal.startOfDay(for: hit.day); navigate(forward: nd > selDay) { selDay = nd }
+                                    let nd = cal.startOfDay(for: hit.day); withAnimation(.easeInOut(duration: 0.3)) { self.selDay = nd }
                                 }
                             }
                         }

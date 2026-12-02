@@ -117,6 +117,7 @@ struct ActivityTab: View {
     @State private var daySteps = 0
     @State private var weekBack = 0
     @Namespace private var pickerNS
+    @State private var stepCache: [Date: Int] = [:]   // yan sayfalardaki günlerin adımları
 
     enum Period: String, CaseIterable { case day = "Gün", week = "Hafta", month = "Ay", year = "Yıl" }
     @State private var period: Period = .day
@@ -193,7 +194,14 @@ struct ActivityTab: View {
     }
     private func stepsFor(_ d: Date) -> Int {
         if Calendar.current.isDate(d, inSameDayAs: selDay) { return daySteps }
+        if let v = stepCache[Calendar.current.startOfDay(for: d)] { return v }
         return health.week.first(where: { Calendar.current.isDate($0.day, inSameDayAs: d) })?.steps ?? 0
+    }
+    /// Sayfa görünürken o günün adımını önceden çeker: yana kayarken boş görünmesin
+    private func prefetchSteps(_ d: Date) {
+        guard health.connected else { return }
+        let k = Calendar.current.startOfDay(for: d), e = Calendar.current.date(byAdding: .day, value: 1, to: k) ?? k
+        health.steps(from: k, to: e) { stepCache[k] = $0 ?? 0 }
     }
     private func dayList(_ d: Date) -> [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: d) } }
 
@@ -463,6 +471,7 @@ struct ActivityTab: View {
             }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // kayıt düğmesi ve sekme çubuğu için pay
         }
         .scrollIndicators(.hidden)
+        .onAppear { if group == .sport { switch period { case .day: prefetchSteps(dayFor(back)); case .week: prefetchSteps(weekSelDay(back)); default: break } } }
     }
 
     private func totals(_ list: [Activity]) -> some View {
@@ -1284,17 +1293,4 @@ struct ActivitySettings: View {
     }
     private func head(_ t: String) -> some View { Text(t).foregroundStyle(Theme.text2) }
     private func foot(_ t: String) -> some View { Text(t).foregroundStyle(Theme.text3) }
-}
-
-
-/// Sayfa geçişi: hafifçe yana kayarken solar (yönü gezinmeye göre)
-private struct SlideFade: ViewModifier {
-    let dx: CGFloat, a: Double
-    func body(content: Content) -> some View { content.offset(x: dx).opacity(a) }
-}
-extension AnyTransition {
-    static func pageSlide(forward: Bool) -> AnyTransition {
-        .asymmetric(insertion: .modifier(active: SlideFade(dx: forward ? 44 : -44, a: 0), identity: SlideFade(dx: 0, a: 1)),
-                    removal: .modifier(active: SlideFade(dx: forward ? -44 : 44, a: 0), identity: SlideFade(dx: 0, a: 1)))
-    }
 }

@@ -157,8 +157,8 @@ struct ExploreView: View {
                 }
                 ForEach(dots) { d in
                     Annotation("", coordinate: d.coord, anchor: .center) {
-                        Circle().fill(tint.opacity(d.fresh ? 0.95 : 0.7)).frame(width: 8, height: 8)
-                            .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.5))
+                        Circle().fill(tint.opacity(d.fresh ? 0.95 : 0.75)).frame(width: 7, height: 7)
+                            
                     }
                 }
             }
@@ -222,7 +222,7 @@ struct ExploreView: View {
             return abs(c.lat - r.center.latitude) <= r.span.latitudeDelta / 2 * pad && abs(c.lon - r.center.longitude) <= r.span.longitudeDelta / 2 * pad
         }
         let now = Date().timeIntervalSince1970
-        if span <= 0.02 {
+        if span <= 0.012 {
             let visible = store.cells.filter { inView($0.key) }
             if visible.count <= 3000 {
                 dots = []
@@ -237,11 +237,12 @@ struct ExploreView: View {
                 return
             }
         }
-        // Nokta kipi: gruplama çözünürlüğü uzaklığa göre; en fazla ~1200 nokta
-        var res = span < 0.05 ? 10 : span < 0.5 ? 9 : span < 3 ? 7 : 5
+        // Uzak görünüm: her hücre sabit boyutlu bir nokta; komşu noktalar birbirine değdiği için yürünen yol kesintisiz iz gibi görünür.
+        // Çok fazla hücre varsa en ince çözünürlükten başlayıp nokta sayısı ~1500'e inene kadar kademeli birleştirilir.
+        var res = span < 0.05 ? 12 : span < 0.2 ? 11 : span < 0.5 ? 10 : span < 1 ? 9 : span < 3 ? 7 : 5
         var visible = store.lod(res).filter { inView($0.key) }
-        while visible.count > 1200, res > 3 {
-            res -= 2
+        while visible.count > 1500, res > 3 {
+            res -= 1
             visible = store.lod(res).filter { inView($0.key) }
         }
         items = []

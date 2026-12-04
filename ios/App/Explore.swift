@@ -144,7 +144,9 @@ struct ExploreView: View {
     @State private var dots: [DotItem] = []
     @State private var boundaryCache: [UInt64: [CLLocationCoordinate2D]] = [:]
 
-    private let tint = Color(red: 0.18, green: 0.78, blue: 0.72)
+    @ObservedObject var account: AccountStore
+    /// Girişliyse seçtiğin harita rengi; değilse varsayılan turkuaz
+    private var tint: Color { account.profile.map { Color(hex: $0.color) } ?? Color(red: 0.18, green: 0.78, blue: 0.72) }
 
     var body: some View {
         ZStack(alignment: .bottom) {

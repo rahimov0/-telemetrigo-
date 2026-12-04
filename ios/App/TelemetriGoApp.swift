@@ -123,7 +123,7 @@ struct RootView: View {
         // `Theme.tabBarSpace` ile verir. Keşif haritası yalnızca açıkken kurulur (gizliyken harita çalışmasın).
         ZStack {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { if model.tab == 1 { ExploreView(store: model.explore).environment(\.colorScheme, .dark) } }
+            page(1) { if model.tab == 1 { ExploreView(store: model.explore, account: model.account).environment(\.colorScheme, .dark) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile) }
         }
         .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab).environment(\.colorScheme, model.tab == 1 ? .dark : scheme) }   // harita her zaman koyu: çubuk da okunur kalsın

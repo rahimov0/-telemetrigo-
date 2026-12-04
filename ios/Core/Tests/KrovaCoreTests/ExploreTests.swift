@@ -25,8 +25,8 @@ final class ExploreTests: XCTestCase {
 
     func testStraightWalkCoversContiguousCells() {
         let cells = ExploreEngine.cells(from: line(meters: 1000), kind: .walk)
-        // 1 km / ≈114 m hücre genişliği ≈ 9–12 hücre
-        XCTAssertTrue((8...16).contains(cells.count), "hücre sayısı \(cells.count)")
+        // 1 km / ≈43 m hücre genişliği ≈ 23 hücre
+        XCTAssertTrue((16...40).contains(cells.count), "hücre sayısı \(cells.count)")
         // Her hücrenin en az bir komşusu vardır: kopuk ada yok
         let ids = Array(cells.keys)
         for a in ids {
@@ -47,7 +47,7 @@ final class ExploreTests: XCTestCase {
         let cells = ExploreEngine.cells(from: pts, kind: .walk)
         let far = HexGrid.cell(lat: 41.05, lon: 29.002)!
         XCTAssertNil(cells[far])
-        XCTAssertTrue(cells.count >= 4)
+        XCTAssertTrue(cells.count >= 8)
     }
 
     func testSingleGpsJumpIsRejected() {
@@ -56,7 +56,7 @@ final class ExploreTests: XCTestCase {
         let cells = ExploreEngine.cells(from: pts, kind: .walk)
         let farCell = HexGrid.cell(lat: pts[150].lat, lon: pts[150].lon)!
         XCTAssertNil(cells[farCell], "sıçrama noktası hücre üretmemeli")
-        XCTAssertTrue(cells.count >= 4 && cells.count <= 12)
+        XCTAssertTrue(cells.count >= 8 && cells.count <= 24)
     }
 
     func testTeleportAfterRepeatedJumpsContinuesFromNewPlace() {
@@ -69,7 +69,7 @@ final class ExploreTests: XCTestCase {
         let nearB = HexGrid.cell(lat: 41.045, lon: 29.003)!
         XCTAssertTrue(cells.keys.contains { HexGrid.distance($0, nearB) ?? 99 <= 4 }, "yeni yerde hücre olmalı")
         // iki bölge arası doldurulmaz: toplam hücre sayısı iki kısa yürüyüşün toplamı kadar
-        XCTAssertTrue(cells.count < 20, "arası doldurulmuş: \(cells.count)")
+        XCTAssertTrue(cells.count < 36, "arası doldurulmuş: \(cells.count)")
     }
 
     func testGapFillDoesNotConnectLongSignalLoss() {

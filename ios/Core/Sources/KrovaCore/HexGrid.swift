@@ -4,11 +4,12 @@ import SwiftyH3
 /// Uber H3 altıgen ızgarasına tek giriş noktası. Uygulamanın geri kalanı yalnızca `UInt64` hücre kimliği kullanır;
 /// H3 kütüphanesi başka bir şeyle değiştirilmek istenirse yalnızca bu dosya değişir.
 public enum HexGrid {
-    /// Hücre çözünürlüğü: 10 ≈ 66 m kenar, ≈ 0,015 km². Yürüyüş için uygun; GPS sapması (5–10 m) bundan küçüğünde anlamsızlaşır.
-    /// Değiştirilirse `ExploreRules.version` artırılır ve tüm geçmiş rotalardan yeniden hesaplanır.
-    public static let resolution: Int = 10
+    /// Hücre çözünürlüğü: 11 ≈ 25 m kenar (≈ 43 m genişlik), ≈ 2 150 m². Sokak ve yol ölçeğinde; yürünen yer net işaretlenir.
+    /// 12 (≈ 16 m) GPS sapmasına (5–10 m) yakın olduğu için komşu sokağa kayma yapar. Değiştirilirse `ExploreRules.version`
+    /// artırılır ve tüm geçmiş rotalardan yeniden hesaplanır.
+    public static let resolution: Int = 11
 
-    private static var res: H3Cell.Resolution { .res10 }
+    private static var res: H3Cell.Resolution { .res11 }
 
     /// Konumun hücresi; geçersiz koordinatta nil
     public static func cell(lat: Double, lon: Double) -> UInt64? {

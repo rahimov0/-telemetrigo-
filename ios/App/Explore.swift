@@ -127,7 +127,12 @@ private struct HexItem: Identifiable {
     let id: UInt64
     let coords: [CLLocationCoordinate2D]
     let fresh: Bool
-    let strength: Double
+}
+/// Uzaktan bakışta altıgenler çok küçüldüğünden her grup sabit boyutlu bir nokta olarak gösterilir (altıgenler hiçbir zaman büyümez)
+private struct DotItem: Identifiable {
+    let id: UInt64
+    let coord: CLLocationCoordinate2D
+    let fresh: Bool
 }
 
 struct ExploreView: View {
@@ -137,6 +142,7 @@ struct ExploreView: View {
     @State private var cam: MapCameraPosition = .automatic
     @State private var region: MKCoordinateRegion?
     @State private var items: [HexItem] = []
+    @State private var dots: [DotItem] = []
     @State private var boundaryCache: [UInt64: [CLLocationCoordinate2D]] = [:]
 
     private let tint = Color(red: 0.18, green: 0.78, blue: 0.72)
@@ -147,8 +153,14 @@ struct ExploreView: View {
                 UserAnnotation()
                 ForEach(items) { it in
                     MapPolygon(coordinates: it.coords)
-                        .foregroundStyle(tint.opacity(it.fresh ? 0.55 : 0.30 + 0.15 * it.strength))
-                        .stroke(tint.opacity(0.85), lineWidth: 1)
+                        .foregroundStyle(tint.opacity(it.fresh ? 0.55 : 0.38))
+                        .stroke(tint.opacity(0.8), lineWidth: 0.8)
+                }
+                ForEach(dots) { d in
+                    Annotation("", coordinate: d.coord, anchor: .center) {
+                        Circle().fill(tint.opacity(d.fresh ? 0.95 : 0.7)).frame(width: 8, height: 8)
+                            .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.5))
+                    }
                 }
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
@@ -204,30 +216,43 @@ struct ExploreView: View {
         .padding(.horizontal, 12).padding(.bottom, 8)
     }
 
-    /// Görünür bölgedeki hücreleri çizim listesine çevirir; uzaklaştıkça daha iri hücre gruplarına geçer
+    /// Altıgenler her zaman aynı gerçek boyutta (≈ 43 m) çizilir; yalnızca yakından bakınca görünürler.
+    /// Uzaktan bakınca altıgen yerine sabit boyutlu noktalar gösterilir, böylece harita küçüldükçe işaretler büyümez.
     private func refresh() {
-        guard let r = region else { items = []; return }
+        guard let r = region else { items = []; dots = []; return }
         let span = r.span.latitudeDelta
-        var res = span < 0.045 ? HexGrid.resolution : span < 0.35 ? 8 : 6
         let pad = 1.25
         func inView(_ id: UInt64) -> Bool {
             guard let c = store.center(id) else { return false }
             return abs(c.lat - r.center.latitude) <= r.span.latitudeDelta / 2 * pad && abs(c.lon - r.center.longitude) <= r.span.longitudeDelta / 2 * pad
         }
+        let now = Date().timeIntervalSince1970
+        if span <= 0.05 {
+            let visible = store.cells.filter { inView($0.key) }
+            if visible.count <= 3000 {
+                dots = []
+                items = visible.map { id, v in
+                    let coords: [CLLocationCoordinate2D]
+                    if let c = boundaryCache[id] { coords = c } else {
+                        coords = HexGrid.boundary(id).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+                        boundaryCache[id] = coords
+                    }
+                    return HexItem(id: id, coords: coords, fresh: now - v.last < 7 * 86_400)
+                }
+                return
+            }
+        }
+        // Nokta kipi: gruplama çözünürlüğü uzaklığa göre; en fazla ~1200 nokta
+        var res = span < 0.5 ? 9 : span < 3 ? 7 : 5
         var visible = store.lod(res).filter { inView($0.key) }
-        while visible.count > 1500, res > 6 {
-            res = res > 8 ? 8 : 6
+        while visible.count > 1200, res > 3 {
+            res -= 2
             visible = store.lod(res).filter { inView($0.key) }
         }
-        let now = Date().timeIntervalSince1970
-        let maxCount = Double(max(1, visible.values.map(\.count).max() ?? 1))
-        items = visible.map { id, agg in
-            let coords: [CLLocationCoordinate2D]
-            if let c = boundaryCache[id] { coords = c } else {
-                coords = HexGrid.boundary(id).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-                boundaryCache[id] = coords
-            }
-            return HexItem(id: id, coords: coords, fresh: now - agg.last < 7 * 86_400, strength: min(1, Double(agg.count) / maxCount))
+        items = []
+        dots = visible.compactMap { id, agg in
+            guard let c = store.center(id) else { return nil }
+            return DotItem(id: id, coord: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon), fresh: now - agg.last < 7 * 86_400)
         }
     }
 }

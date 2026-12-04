@@ -53,6 +53,7 @@ private enum Keychain {
     @Published var busy = false
     @Published var error: String?
     private var session: AuthSession?
+    var userIdValue: String? { session?.userId }
     private var lastSig = 0
     /// Herkese açık paylaşım için hesap açık ve koşullar kabul edilmiş olmalı
     var canShare: Bool { signedIn && profile?.accepted_terms_at != nil }
@@ -389,4 +390,92 @@ extension Color {
         var v: UInt64 = 0; Scanner(string: h).scanHexInt64(&v)
         self.init(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
     }
+}
+
+// MARK: - Sosyal: arama, profil, gönderiler, takip yönetimi
+struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let visibility: String }
+struct PlayerSummary: Decodable {
+    let display_name: String; let color: String; let visibility: String; let map_label: String
+    let followers: Int; let following: Int; let posts: Int; let cells: Int; let can_see: Bool; let follow_status: String?
+}
+struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let map_label: String; let status: String }
+struct RemotePost: Decodable, Identifiable, Hashable { let id: String; let media_path: String; let caption: String?; let created_at: String }
+
+extension AccountStore {
+    private func call<T: Decodable>(_ path: String, _ body: [String: Any], as: T.Type) async -> T? {
+        guard let tok = await validToken() else { return nil }
+        var req = URLRequest(url: Backend.url.appendingPathComponent(path)); req.httpMethod = "POST"
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
+        return try? JSONDecoder().decode(T.self, from: d)
+    }
+    func searchPlayers(_ q: String) async -> [PlayerHit] { await call("rest/v1/rpc/search_players", ["q": q], as: [PlayerHit].self) ?? [] }
+    func summary(_ uid: String) async -> PlayerSummary? { await call("rest/v1/rpc/profile_summary", ["uid": uid], as: [PlayerSummary].self)?.first }
+    func followList(_ kind: String) async -> [FollowEntry] { await call("rest/v1/rpc/follow_list", ["kind": kind], as: [FollowEntry].self) ?? [] }
+
+    /// Takip isteğini kabul (true) ya da reddet (false)
+    @discardableResult func respond(to follower: String, accept: Bool) async -> Bool {
+        guard let tok = await validToken(), let me = userIdValue else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/follows"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "follower", value: "eq.\(follower)"), URLQueryItem(name: "followee", value: "eq.\(me)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = accept ? "PATCH" : "DELETE"
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if accept { req.httpBody = try? JSONSerialization.data(withJSONObject: ["status": "accepted"]) }
+        guard let (_, r) = try? await URLSession.shared.data(for: req) else { return false }
+        return (r as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+
+    func fetchPosts(of uid: String) async -> [RemotePost] {
+        guard let tok = await validToken() else { return [] }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "select", value: "id,media_path,caption,created_at"), URLQueryItem(name: "user_id", value: "eq.\(uid)"),
+                        URLQueryItem(name: "order", value: "created_at.desc"), URLQueryItem(name: "limit", value: "60")]
+        var req = URLRequest(url: c.url!)
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return [] }
+        return (try? JSONDecoder().decode([RemotePost].self, from: d)) ?? []
+    }
+    /// Özel kovadaki görseller için 1 saatlik imzalı adres
+    func signedURL(_ path: String) async -> URL? {
+        struct R: Decodable { let signedURL: String }
+        guard let r = await call("storage/v1/object/sign/posts/\(path)", ["expiresIn": 3600], as: R.self) else { return nil }
+        return URL(string: Backend.url.absoluteString + "/storage/v1" + r.signedURL)
+    }
+
+    /// Yerel paylaşımı yükler; dönen sunucu kimliği kaydedilir. Yalnızca adı haritada gösteren hesaplar paylaşabilir.
+    func uploadPost(file: URL, mime: String, caption: String, activityKind: String) async -> String? {
+        guard let tok = await validToken(), let me = userIdValue?.lowercased(), let data = try? Data(contentsOf: file), data.count < 50_000_000 else { return nil }
+        let path = "\(me)/\(UUID().uuidString.lowercased()).\(mime == "image/png" ? "png" : "jpg")"
+        var up = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/posts/\(path)")); up.httpMethod = "POST"
+        up.setValue(Backend.key, forHTTPHeaderField: "apikey"); up.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        up.setValue(mime, forHTTPHeaderField: "Content-Type")
+        guard let (_, r) = try? await URLSession.shared.upload(for: up, from: data), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
+        struct Row: Decodable { let id: String }
+        var ins = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/posts")); ins.httpMethod = "POST"
+        ins.setValue(Backend.key, forHTTPHeaderField: "apikey"); ins.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        ins.setValue("application/json", forHTTPHeaderField: "Content-Type"); ins.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        ins.httpBody = try? JSONSerialization.data(withJSONObject: ["user_id": me, "kind": "photo", "media_path": path, "caption": String(caption.prefix(300)), "activity_kind": activityKind])
+        guard let (d, r2) = try? await URLSession.shared.data(for: ins), (r2 as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
+        return (try? JSONDecoder().decode([Row].self, from: d))?.first?.id
+    }
+    /// Sunucudaki gönderiyi ve dosyasını siler
+    func deletePost(remoteId: String) async {
+        guard let tok = await validToken() else { return }
+        func req(_ url: URL, _ method: String) -> URLRequest {
+            var r = URLRequest(url: url); r.httpMethod = method
+            r.setValue(Backend.key, forHTTPHeaderField: "apikey"); r.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization"); return r
+        }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(remoteId)"), URLQueryItem(name: "select", value: "media_path")]
+        var g = req(c.url!, "DELETE"); g.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        guard let (d, _) = try? await URLSession.shared.data(for: g), let rows = try? JSONDecoder().decode([[String: String]].self, from: d),
+              let path = rows.first?["media_path"] else { return }
+        var del = req(Backend.url.appendingPathComponent("storage/v1/object/posts/\(path)"), "DELETE")
+        del.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        _ = try? await URLSession.shared.data(for: del)
+    }
+    var canPost: Bool { profile?.map_label == "name" }
 }

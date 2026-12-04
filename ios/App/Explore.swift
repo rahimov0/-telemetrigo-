@@ -245,7 +245,7 @@ struct ExploreView: View {
                 statsPanel
             }
         }
-        .sheet(item: $selected) { o in PlayerCard(account: account, cell: o).presentationDetents([.height(330)]).environment(\.colorScheme, .dark) }
+        .sheet(item: $selected) { o in PlayerCard(account: account, cell: o).presentationDetents([.height(390)]).environment(\.colorScheme, .dark) }
         .background(Theme.bg)
         .onAppear { cam = .userLocation(fallback: store.bounds.map { .region($0) } ?? .automatic); refresh() }
         .onChange(of: store.cells.count) { _, _ in boundaryCache = [:]; refresh() }
@@ -366,6 +366,7 @@ struct PlayerCard: View {
     @State private var reportOpen = false
     @State private var blockOpen = false
     @State private var note: String?
+    @State private var profileOpen = false
 
     private var named: Bool { cell.profiles?.map_label == "name" }
     private var title: String { named ? (cell.profiles?.display_name ?? L("Oyuncu")) : L("Anonim oyuncu") }
@@ -382,6 +383,7 @@ struct PlayerCard: View {
                 Spacer()
             }
             if named {
+                Button { profileOpen = true } label: { Label(L("Profili gör"), systemImage: "person.crop.square").frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
                 Button {
                     Task {
                         if status == nil { await account.follow(cell.user_id) } else { await account.unfollow(cell.user_id) }
@@ -399,6 +401,7 @@ struct PlayerCard: View {
             Spacer(minLength: 0)
         }
         .padding(20).background(Theme.bg.ignoresSafeArea())
+        .sheet(isPresented: $profileOpen) { PlayerProfileView(account: account, uid: cell.user_id).modifier(AppearanceScheme()) }
         .task { if named { status = await account.followStatus(cell.user_id) }; loaded = true }
         .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reportOpen, titleVisibility: .visible) {
             ForEach([L("Uygunsuz ad"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in

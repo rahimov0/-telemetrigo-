@@ -12,6 +12,7 @@ struct ProfilePost: Codable, Identifiable, Hashable {
     var caption: String = ""  // paylaşım açıklaması
     var pinned: Bool = false  // profilin en üstüne sabitlenmiş
     var activityId: String? = nil   // hangi aktiviteden üretildi (editörde yeniden açmak için)
+    var remoteId: String? = nil     // sunucudaki kimlik; doluysa başkaları (profil gizliliğine göre) görebilir
 
     init(id: String, file: String, date: Date, title: String, type: String, caption: String = "", pinned: Bool = false, activityId: String? = nil) {
         self.id = id; self.file = file; self.date = date; self.title = title; self.type = type
@@ -25,6 +26,7 @@ struct ProfilePost: Codable, Identifiable, Hashable {
         caption = try c.decodeIfPresent(String.self, forKey: .caption) ?? ""
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         activityId = try c.decodeIfPresent(String.self, forKey: .activityId)
+        remoteId = try c.decodeIfPresent(String.self, forKey: .remoteId)
     }
 }
 
@@ -117,6 +119,11 @@ final class ProfileStore: ObservableObject {
         posts[i].pinned.toggle(); save(); return true
     }
 
+    func setRemote(_ p: ProfilePost, _ id: String?) {
+        guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
+        posts[i].remoteId = id; save()
+    }
+
     func delete(_ p: ProfilePost) {
         try? FileManager.default.removeItem(at: url(for: p))
         try? FileManager.default.removeItem(at: editURL(p.id))
@@ -173,6 +180,7 @@ struct ProfileTab: View {
             VStack(spacing: 18) {
                 header
                 AccountCard(account: model.account)
+                SocialBar(account: model.account)
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
                 stats
                 gallery
@@ -181,7 +189,7 @@ struct ProfileTab: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $open) { p in
-            PostDetail(store: store, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
+            PostDetail(store: store, account: model.account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
                 open = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = post }
             }
@@ -281,6 +289,9 @@ struct PostThumb: View {
 struct PostDetail: View {
     @AppStorage("lang") private var langPref = "auto"   // dil değişince bu ekran da yeniden çizilsin
     @ObservedObject var store: ProfileStore
+    @ObservedObject var account: AccountStore
+    @State private var busy = false
+    @State private var shareNote: String?
     let post: ProfilePost
     var canEdit: (ProfilePost) -> Bool = { _ in false }
     var onEdit: (ProfilePost) -> Void = { _ in }
@@ -290,6 +301,14 @@ struct PostDetail: View {
     @State private var pinFull = false
     @FocusState private var focus: Bool
     private var cur: ProfilePost { store.posts.first { $0.id == post.id } ?? post }
+    private func toggleRemote() async {
+        busy = true; defer { busy = false }
+        if let rid = cur.remoteId { await account.deletePost(remoteId: rid); store.setRemote(cur, nil); shareNote = nil; return }
+        let f = store.url(for: cur)
+        if let id = await account.uploadPost(file: f, mime: f.pathExtension == "png" ? "image/png" : "image/jpeg", caption: cur.caption, activityKind: cur.type) {
+            store.setRemote(cur, id); shareNote = nil
+        } else { shareNote = L("Yüklenemedi. Bağlantını kontrol edip tekrar dene.") }
+    }
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -312,6 +331,16 @@ struct PostDetail: View {
                         Label(cur.pinned ? L("Sabitlemeyi kaldır") : L("Sabitle"), systemImage: cur.pinned ? "pin.slash" : "pin").frame(maxWidth: .infinity)
                     }.buttonStyle(GhostButton(height: 50))
                 }
+                if account.signedIn {
+                    Button {
+                        Task { await toggleRemote() }
+                    } label: {
+                        Label(cur.remoteId == nil ? L("Profilimde herkese göster") : L("Profilimden kaldır"), systemImage: cur.remoteId == nil ? "person.2.fill" : "eye.slash").frame(maxWidth: .infinity)
+                    }.buttonStyle(GhostButton(height: 50)).disabled(busy || (cur.remoteId == nil && !account.canPost))
+                    if let n = shareNote ?? (account.canPost || cur.remoteId != nil ? nil : L("Paylaşmak için hesap ayarlarında \"Haritada adım görünsün\" seç.")) {
+                        Text(n).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+                    }
+                }
                 HStack(spacing: 12) {
                     if canEdit(cur) {
                         Button { dismiss(); onEdit(cur) } label: { Label(L("Editörde aç"), systemImage: "slider.horizontal.3").frame(maxWidth: .infinity) }
@@ -328,7 +357,10 @@ struct PostDetail: View {
         .onAppear { caption = post.caption }
         .alert(LF("En fazla %d paylaşım sabitlenebilir", ProfileStore.maxPins), isPresented: $pinFull) { Button(L("Tamam")) {} }
         .confirmationDialog(L("Bu paylaşım profilinden silinsin mi? (Fotoğraflar'a kaydettiysen oradaki kopya silinmez.)"), isPresented: $confirm, titleVisibility: .visible) {
-            Button(L("Sil"), role: .destructive) { store.delete(post); dismiss() }
+            Button(L("Sil"), role: .destructive) {
+                if let rid = cur.remoteId { Task { await account.deletePost(remoteId: rid) } }
+                store.delete(post); dismiss()
+            }
         }
     }
 }

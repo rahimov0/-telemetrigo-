@@ -1452,3 +1452,11 @@ struct OptionTiles<V: Hashable>: View {
         .padding(.vertical, 2)
     }
 }
+
+/// Seçilen tema anında uygulanır: açık duran sayfa (sheet) kapanmayı beklemeden değişir
+struct AppearanceScheme: ViewModifier {
+    @AppStorage("appearance") private var appearance = "system"
+    func body(content: Content) -> some View {
+        content.preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+    }
+}

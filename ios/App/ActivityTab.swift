@@ -293,33 +293,72 @@ struct ActivityTab: View {
         let isToday = Calendar.current.isDateInToday(selDay)
         _ = isToday
         let ready = Cal.ready || fromHealth
+        let dist = distanceFor(selDay)
+        let dGoal = GoalStore.shared.goals(.day, .sport).first(where: { $0.metric == .distance })?.target ?? 3000
+        let nf: (Double) -> String = { Int($0).formatted(.number.locale(AppLang.locale)) }
         return Panel {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 18) {
-                    TripleRing(values: [(kcal, goalKcal, Theme.cKcal), (mins, goalMin, Theme.cElev), (steps, goalSteps, Theme.cSteps)], size: 138)
-                    VStack(alignment: .leading, spacing: 12) {
-                        heroRow(Theme.cKcal, "flame.fill", ready ? Fmt.num(kcal) : "—", "/ \(Fmt.num(goalKcal)) kcal")
-                        heroRow(Theme.cElev, "timer", Fmt.num(mins), "/ \(Fmt.num(goalMin)) " + L("dk"))
-                        heroRow(Theme.cSteps, "figure.walk", health.connected ? Int(steps).formatted(.number.locale(AppLang.locale)) : "—", "/ \(Int(goalSteps).formatted(.number.locale(AppLang.locale)))")
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 16) {
+                    heroRing(kcal, goalKcal, Theme.cKcal, "flame.fill", ready ? Fmt.num(kcal) : "—", "kcal", "/ " + nf(goalKcal))
+                    heroRing(dist, dGoal, Theme.cDist, "point.topleft.down.to.point.bottomright.curvepath.fill", Fmt.km(dist), Units.distUnit, "/ " + Fmt.num(dGoal / Units.distDiv, 1))
+                    heroRing(mins, goalMin, Theme.cElev, "timer", Fmt.num(mins), L("dk"), "/ " + nf(goalMin))
+                    heroRing(steps, goalSteps, Theme.cSteps, "figure.walk", health.connected ? nf(steps) : "—", L("adım"), "/ " + nf(goalSteps))
                 }
                 if !Cal.ready && !fromHealth {
                     Button { showSettings = true } label: {
                         Label(L("Kalori için boy ve kilonu gir"), systemImage: "person.crop.circle.badge.plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.acc)
                     }
                 }
+                if health.connected && showSteps && HealthManager.available { weekBars(selDay) }
             }
         }
     }
-    private func heroRow(_ c: Color, _ icon: String, _ value: String, _ goal: String) -> some View {
+    /// Günün toplam mesafesi: kayıtlı spor aktiviteleri + kayıt başlatılmadan yürünen (Sağlık) fark
+    private func distanceFor(_ d: Date) -> Double {
+        let cal = Calendar.current
+        let recorded = act.activities.filter { $0.type.kind.group == .sport && cal.isDate($0.start, inSameDayAs: d) }
+            .map { GoalActivity(start: $0.start, kind: $0.type.kind, distance: $0.distance, moving: $0.moving) }
+        let k = cal.startOfDay(for: d)
+        let extra = health.connected ? GoalEngine.healthTopUp(acts: recorded, healthDaily: [k: health.weekDist[k] ?? 0]).reduce(0) { $0 + $1.distance } : 0
+        return recorded.reduce(0) { $0 + $1.distance } + extra
+    }
+    private func heroRing(_ v: Double, _ g: Double, _ c: Color, _ icon: String, _ text: String, _ unit: String, _ goalText: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(c)
-                .frame(width: 28, height: 28).background(c.opacity(0.18), in: Circle())
-            VStack(alignment: .leading, spacing: 0) {
-                Text(value).font(.system(size: 21, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.text)
-                Text(goal).font(.caption).foregroundStyle(Theme.text2).monospacedDigit()
+            GlowRing(value: v, goal: g, color: c, icon: icon, size: 62, line: 7)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(text).font(.system(size: 22, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(unit).font(.caption.weight(.semibold)).foregroundStyle(c)
+                }
+                Text(goalText).font(.caption).foregroundStyle(Theme.text2).monospacedDigit()
             }
+            Spacer(minLength: 0)
+        }
+    }
+    /// Haftalık adım çubukları (ana kartın alt bölümü): bir güne dokununca o günün özeti açılır
+    private func weekBars(_ selDay: Date) -> some View {
+        let cal = Calendar.current
+        return VStack(alignment: .leading, spacing: 6) {
+            Rectangle().fill(Theme.track).frame(height: 1)
+            Chart(health.week, id: \.day) { d in
+                BarMark(x: .value(L("Gün"), d.day, unit: .day), y: .value(L("Adım"), max(d.steps, 60)), width: .ratio(0.5))
+                    .foregroundStyle(cal.isDate(d.day, inSameDayAs: selDay) ? AnyShapeStyle(LinearGradient(colors: [Theme.cSteps, Theme.cSteps.opacity(0.55)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Theme.cSteps.opacity(0.28))).cornerRadius(5)
+            }
+            .chartYAxis(.hidden)
+            .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow).locale(AppLang.locale)).foregroundStyle(Theme.text2) } }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle().fill(.clear).contentShape(Rectangle()).onTapGesture { loc in
+                        guard let frame = proxy.plotFrame else { return }
+                        let x = loc.x - geo[frame].origin.x
+                        if let d: Date = proxy.value(atX: x), let hit = health.week.first(where: { cal.isDate($0.day, inSameDayAs: d) }), hit.day <= Date() {
+                            let nd = cal.startOfDay(for: hit.day); withAnimation(.easeInOut(duration: 0.3)) { self.selDay = nd }
+                        }
+                    }
+                }
+            }
+            .frame(height: 64)
+            Text(L("Haftalık adımlar · bir güne dokun")).font(.caption2).foregroundStyle(Theme.text3)
         }
     }
 
@@ -454,14 +493,14 @@ struct ActivityTab: View {
                     let d = dayFor(back)
                     if group == .sport { todayCard(d) }
                     goalsCard(back)
-                    if group == .sport && HealthManager.available && showSteps { stepsCard(d) }
+                    if group == .sport && HealthManager.available && showSteps && !health.connected { stepsCard(d) }
                     dayActivities(d)
                 case .week:
                     let d = weekSelDay(back)
                     weekCard(back, d)
                     goalsCard(back)
                     if group == .sport { todayCard(d) }
-                    if group == .sport && HealthManager.available && showSteps { stepsCard(d) }
+                    if group == .sport && HealthManager.available && showSteps && !health.connected { stepsCard(d) }
                     dayActivities(d)
                 case .month:
                     monthCard(back)
@@ -1385,47 +1424,31 @@ struct TileOption<V: Hashable>: Identifiable {
     var id: V { value }
 }
 
-/// Bölümlü seçici yerine simgeli kutucuklar: seçili olan renkli çerçeve ve dolgu alır
+/// Bölümlü seçici yerine küçük simgeli seçenekler: seçili olan renkli çerçeve ve dolgu alır
 struct OptionTiles<V: Hashable>: View {
     @Binding var selection: V
     var tint: Color
     let options: [TileOption<V>]
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             ForEach(options) { o in
                 let on = selection == o.value
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
                     withAnimation(.easeOut(duration: 0.18)) { selection = o.value }
                 } label: {
-                    VStack(spacing: 6) {
-                        ZStack {
-                            Circle().fill(on ? tint.opacity(0.22) : Theme.card2).frame(width: 34, height: 34)
-                            if let e = o.emoji { Text(e).font(.system(size: 18)) }
-                            else if let i = o.icon { Image(systemName: i).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? tint : Theme.text2) }
-                        }
-                        Text(o.title).font(.footnote.weight(.semibold)).foregroundStyle(on ? Theme.text : Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
-                        if let sub = o.subtitle { Text(sub).font(.caption2).foregroundStyle(Theme.text3).lineLimit(1).offset(y: -3) }
+                    HStack(spacing: 6) {
+                        if let e = o.emoji { Text(e).font(.system(size: 14)) }
+                        else if let i = o.icon { Image(systemName: i).font(.system(size: 12, weight: .semibold)).foregroundStyle(on ? tint : Theme.text2) }
+                        Text(o.title).font(.footnote.weight(.semibold)).foregroundStyle(on ? Theme.text : Theme.text2).lineLimit(1).minimumScaleFactor(0.75)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? tint : Color.clear, lineWidth: 1.5))
-                    .overlay(alignment: .topTrailing) {
-                        if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(tint).padding(6) }
-                    }
+                    .frame(maxWidth: .infinity).frame(height: 38)
+                    .background(on ? tint.opacity(0.16) : Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(on ? tint : Color.clear, lineWidth: 1.5))
                 }.buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 4)
-    }
-}
-
-
-/// Seçilen tema anında uygulanır: açık duran sayfa (sheet) kapanmayı beklemeden değişir
-struct AppearanceScheme: ViewModifier {
-    @AppStorage("appearance") private var appearance = "system"
-    func body(content: Content) -> some View {
-        content.preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+        .padding(.vertical, 2)
     }
 }

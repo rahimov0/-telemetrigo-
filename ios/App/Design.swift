@@ -87,20 +87,27 @@ struct GoalRing: View {
     }
 }
 
-/// Üç halka iç içe (Apple Fitness gibi): dıştan içe sırayla verilen değerler. Her biri (değer, hedef, renk)
-struct TripleRing: View {
-    let values: [(Double, Double, Color)]
-    var size: CGFloat = 138
-    var line: CGFloat = 14
+/// Parlak halka: renk geçişli (açıktan koyuya) dolgu, uçta ışıltılı nokta, yumuşak parıltı ve ortada simge. Hedef dolunca tam parlar.
+struct GlowRing: View {
+    let value: Double, goal: Double
+    let color: Color, icon: String
+    var size: CGFloat = 62
+    var line: CGFloat = 7
     var body: some View {
+        let f = goal > 0 ? min(value / goal, 1) : 0
+        let done = f >= 1
         ZStack {
-            ForEach(Array(values.enumerated()), id: \.offset) { i, v in
-                let d = size - CGFloat(i) * (line * 2 + 4)
-                let f = v.1 > 0 ? min(v.0 / v.1, 1) : 0
-                Circle().stroke(v.2.opacity(0.2), lineWidth: line).frame(width: d, height: d)
-                Circle().trim(from: 0, to: max(f, 0.003)).stroke(v.2, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).frame(width: d, height: d)
+            Circle().stroke(color.opacity(0.16), lineWidth: line)
+            Circle().trim(from: 0, to: max(f, 0.004))
+                .stroke(AngularGradient(colors: [color.opacity(0.45), color], center: .center, startAngle: .degrees(0), endAngle: .degrees(max(40, 360 * f))),
+                        style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .shadow(color: color.opacity(done ? 0.75 : 0.45), radius: done ? 8 : 5)
+            if f > 0.03 && f < 1 {
+                Circle().fill(.white).frame(width: line * 0.55, height: line * 0.55)
+                    .offset(y: -(size - line) / 2).rotationEffect(.degrees(360 * f))
             }
+            Image(systemName: done ? "checkmark" : icon).font(.system(size: size * 0.28, weight: .bold)).foregroundStyle(color)
         }.frame(width: size, height: size)
     }
 }

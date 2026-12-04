@@ -74,7 +74,7 @@ final class ExploreTests: XCTestCase {
 
     func testGapFillDoesNotConnectLongSignalLoss() {
         var pts = line(meters: 200)
-        let t = pts.last!.t + 60                       // 60 sn sinyal yok
+        let t = pts.last!.t + 90                       // 90 sn sinyal yok (hız makul kalır: ≈ 3,7 m/s)
         pts.append(Fix(t: t, lat: 41.0, lon: pts.last!.lon + 0.004, hAcc: 8, speed: 1.4))   // ≈ 336 m ileride
         let cells = ExploreEngine.cells(from: pts, kind: .walk)
         // 336 m > 250 m: arası doldurulmadığı için son hücrenin komşusu yok

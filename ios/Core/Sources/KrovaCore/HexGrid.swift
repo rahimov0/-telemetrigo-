@@ -50,4 +50,16 @@ public enum HexGrid {
         guard let res = H3Cell.Resolution(rawValue: Int32(r)), let p = try? H3Cell(id).parent(at: res) else { return nil }
         return p.id
     }
+
+    /// Komşu hücreler (kendisi hariç, en çok 6)
+    public static func neighbors(_ id: UInt64) -> [UInt64] {
+        guard let d = try? H3Cell(id).gridDisk(distance: 1) else { return [] }
+        return d.map(\.id).filter { $0 != id }
+    }
+
+    /// Merkezden `radius` ızgara adımı içindeki tüm hücreler (merkez dahil)
+    public static func disk(_ id: UInt64, radius: Int) -> [UInt64] {
+        guard radius >= 0, let d = try? H3Cell(id).gridDisk(distance: Int32(radius)) else { return [id] }
+        return d.map(\.id)
+    }
 }

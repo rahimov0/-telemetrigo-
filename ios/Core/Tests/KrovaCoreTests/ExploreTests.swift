@@ -126,4 +126,14 @@ final class ExploreTests: XCTestCase {
         XCTAssertNotEqual(a, nb)
         _ = ca
     }
+
+    func testEnclosedCellsFillsClosedRingOnly() {
+        guard let c = HexGrid.cell(lat: 41.0, lon: 29.0) else { return XCTFail() }
+        let ring = Set(HexGrid.disk(c, radius: 5)).subtracting(HexGrid.disk(c, radius: 4))
+        let inside = ExploreEngine.enclosedCells(path: ring)
+        XCTAssertEqual(inside, Set(HexGrid.disk(c, radius: 4)))
+        // Halkada boşluk varsa (açık iz) hiçbir şey kuşatılmaz
+        var open = ring; open.remove(ring.first!)
+        XCTAssertTrue(ExploreEngine.enclosedCells(path: open).isEmpty)
+    }
 }

@@ -25,6 +25,9 @@ public enum ExploreRules {
 
     /// Art arda bu kadar nokta reddedilirse son kabul edilen nokta bırakılıp yeni konum esas alınır (gerçek ışınlanma: uçuş, sinyal sonrası)
     public static let maxConsecutiveRejects = 3
+    /// Kuşatma sınırları (3. aşama; sunucuda ayar olacak): iz uzunluğu ve içerideki en çok hücre (≈ 0,25 km²)
+    public static let maxLoopCells = 120
+    public static let maxEnclosedCells = 810
 
     /// Sıçrama eşiği (m/s): bu hızın üstü gerçek hareket sayılmaz. Türün makul üst hızından cömert; yalnızca bariz sıçramaları eler.
     public static func jumpSpeed(_ kind: ActivityKind) -> Double { kind.maxPlausibleSpeed * 1.6 }
@@ -84,6 +87,34 @@ public enum ExploreEngine {
             prev = f; prevCell = c
         }
         return out
+    }
+
+    /// Kuşatma: kapalı bir izin (hücre kümesi) tamamen çevrelediği, izde olmayan iç hücreler.
+    /// İz çok uzunsa, içi çok genişse ya da iz kapalı değilse (dışarıdan her hücreye ulaşılıyorsa) boş döner.
+    public static func enclosedCells(path: Set<UInt64>) -> Set<UInt64> {
+        guard path.count >= 6, path.count <= ExploreRules.maxLoopCells, let seed = path.first else { return [] }
+        // Çalışma alanı: izdeki en uzak hücreye göre bir halka payı bırakılmış disk
+        var r = 0
+        for c in path { r = max(r, HexGrid.distance(seed, c) ?? 0) }
+        r = r * 2 + 2
+        guard r <= 2 * ExploreRules.maxLoopCells / 2 + 2 else { return [] }
+        let area = Set(HexGrid.disk(seed, radius: r))
+        // Dış sınırdaki (halka) iz dışı hücrelerden başlayıp iz hücrelerine çarpmadan ulaşılabilenler "dış"tır
+        var outside = Set<UInt64>()
+        var queue: [UInt64] = []
+        for c in area where !path.contains(c) {
+            let ns = HexGrid.neighbors(c)
+            if ns.count < 6 || ns.contains(where: { !area.contains($0) }) { outside.insert(c); queue.append(c) }
+        }
+        var i = 0
+        while i < queue.count {
+            let c = queue[i]; i += 1
+            for n in HexGrid.neighbors(c) where area.contains(n) && !path.contains(n) && !outside.contains(n) {
+                outside.insert(n); queue.append(n)
+            }
+        }
+        let inside = area.subtracting(path).subtracting(outside)
+        return inside.count <= ExploreRules.maxEnclosedCells ? inside : []
     }
 
     /// Hücre kümelerini birleştirir (ilk ziyaret en erken, son ziyaret en geç, girişler toplanır)

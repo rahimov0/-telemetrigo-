@@ -212,7 +212,7 @@ struct ActivityTab: View {
                     header
                     periodPicker
                     rangeBar
-                }.padding(.horizontal, 16).padding(.top, 8)
+                }.padding(.horizontal, 16).padding(.top, 6)
                 let count = pageCount
                 TabView(selection: posBinding(count)) {
                     ForEach(0..<count, id: \.self) { i in
@@ -224,12 +224,7 @@ struct ActivityTab: View {
                 .transition(.opacity)
             }
             .background(Glow())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3").foregroundStyle(Theme.text) }.accessibilityLabel(L("Aktivite ayarları"))
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)   // boş üst çubuk yer kaplamasın; ayar düğmesi başlık satırında
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
             .overlay(alignment: .bottom) {
                 Button { showRecord = true } label: {
@@ -359,9 +354,9 @@ struct ActivityTab: View {
 
     // MARK: Üst başlık, dönem seçici, gün/ay/yıl kartları
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(L("Özet")).font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.text)
-            Spacer()
+            Spacer(minLength: 4)
             HStack(spacing: 2) {
                 ForEach([("sport", L("Spor")), ("drive", L("Sürüş"))], id: \.0) { g in
                     Button { withAnimation(.easeOut(duration: 0.15)) { groupRaw = g.0 } } label: {
@@ -372,6 +367,10 @@ struct ActivityTab: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(3).background(Theme.card, in: Capsule())
+            Button { showSettings = true } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
+                    .frame(width: 38, height: 38).background(Theme.card, in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel(L("Aktivite ayarları"))
         }
     }
 

@@ -109,6 +109,7 @@ struct ActivityTab: View {
     @State private var path: [Activity] = []
     @State private var showRecord = false
     @State private var showSettings = false
+    @State private var showExplore = false
     @AppStorage("showSteps") private var showSteps = true
     @AppStorage("goalKcal") private var goalKcal = 300.0
     @AppStorage("goalMin") private var goalMin = 30.0
@@ -248,6 +249,7 @@ struct ActivityTab: View {
             }
         }
         .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health) }
+        .fullScreenCover(isPresented: $showExplore) { ExploreView(store: model.explore) }
         .alert(L("Kayıt kaydedilmedi"), isPresented: Binding(get: { act.lastNote != nil }, set: { if !$0 { act.lastNote = nil } })) {
             Button(L("Tamam")) {}
         } message: { Text(act.lastNote ?? "") }
@@ -443,6 +445,7 @@ struct ActivityTab: View {
                     let d = dayFor(back)
                     if group == .sport { todayCard(d) }
                     goalsCard(back)
+                    if group == .sport { ExploreCard(store: model.explore) { showExplore = true } }
                     if group == .sport && HealthManager.available && showSteps { stepsCard(d) }
                     dayActivities(d)
                 case .week:
@@ -455,9 +458,11 @@ struct ActivityTab: View {
                 case .month:
                     monthCard(back)
                     goalsCard(back)
+                    if group == .sport { ExploreCard(store: model.explore) { showExplore = true } }
                 case .year:
                     yearCard(back)
                     goalsCard(back)
+                    if group == .sport { ExploreCard(store: model.explore) { showExplore = true } }
                 }
                 if act.activities.isEmpty {
                     Panel {
@@ -691,6 +696,14 @@ struct RecordScreen: View {
             Button(L("Bitir ve kaydet")) {
                 if let a = act.finish() { health.save(a, points: act.readPoints(a.id)); done(a) } else { done(nil) }
             }
+            if ExploreRules.eligible(act.type.kind) {
+                // Son karar: bu aktivitenin harita seçimini ters çevirerek bitir
+                let cur = act.current?.shareMode ?? act.nextShare
+                Button(cur == .off ? L("Bitir, Keşif haritasına da işle") : L("Bitir, haritaya işleme")) {
+                    act.current?.share = cur == .off ? .personal : .off
+                    if let a = act.finish() { health.save(a, points: act.readPoints(a.id)); done(a) } else { done(nil) }
+                }
+            }
             Button(L("Kaydetmeden sil"), role: .destructive) { act.discard(); done(nil) }
             Button(L("Vazgeç"), role: .cancel) {}
         }
@@ -750,6 +763,24 @@ struct RecordScreen: View {
                     Divider().overlay(Theme.line)
                 }
                 Toggle(L("Her kilometrede sesli bildirim"), isOn: $act.voice).padding(.vertical, 8)
+                if ExploreRules.eligible(act.type.kind) {
+                    Divider().overlay(Theme.line)
+                    HStack {
+                        Text(L("Keşif haritası"))
+                        Spacer()
+                        Menu {
+                            Picker(L("Keşif haritası"), selection: $act.nextShare) {
+                                Text(L("Sadece ben")).tag(ShareMode.personal)
+                                Text(L("Kapalı")).tag(ShareMode.off)
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(act.nextShare == .off ? L("Kapalı") : L("Sadece ben"))
+                                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
+                            }.foregroundStyle(act.nextShare == .off ? Theme.text2 : Theme.acc)
+                        }
+                    }.padding(.vertical, 8)
+                }
             }
             .tint(act.type.color).foregroundStyle(Theme.text).font(.subheadline)
             .padding(.horizontal, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -873,6 +904,12 @@ struct ActivityDetail: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     ShareLink(item: act.gpxURL(a)) { Label(L("GPX paylaş"), systemImage: "square.and.arrow.up") }
+                    if ExploreRules.eligible(a.type.kind) {
+                        Picker(L("Keşif haritası"), selection: Binding(get: { a.shareMode == .off ? ShareMode.off : ShareMode.personal }, set: { act.setShare(a.id, to: $0) })) {
+                            Label(L("Sadece ben"), systemImage: "map").tag(ShareMode.personal)
+                            Label(L("Kapalı"), systemImage: "eye.slash").tag(ShareMode.off)
+                        }
+                    }
                     Button(role: .destructive) { confirmDel = true } label: { Label(L("Sil"), systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }

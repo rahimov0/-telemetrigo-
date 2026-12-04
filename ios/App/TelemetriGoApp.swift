@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 @main
 struct TelemetriGoApp: App {
@@ -45,6 +46,8 @@ final class AppModel: ObservableObject {
     let activity = ActivityRecorder()
     let health = HealthManager()
     let profile = ProfileStore()
+    let explore = ExploreStore()
+    private var bag = Set<AnyCancellable>()
     @Published var tab = 0   // 0 Özet · 1 Stüdyo · 2 Profil
     @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?
@@ -62,6 +65,11 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.health.save(a, points: self.activity.readPoints(a.id))
         }
+        // Keşif hücreleri aktivite listesine ve paylaşım seçimlerine göre kendiliğinden güncellenir
+        let rec = activity
+        activity.$activities.receive(on: DispatchQueue.main).sink { [weak self] acts in
+            self?.explore.sync(acts, read: { id in rec.readPoints(id) })
+        }.store(in: &bag)
     }
 
     var recording: Bool { rec.current != nil }

@@ -148,6 +148,11 @@ private let enPairs: [(String, String)] = [
     ("Üstteki seçimi \"Hepsi\" yaparak tüm paylaşımlarını görebilirsin.", "Set the filter above to \"All\" to see all your posts."),
     ("İlk bağlantı: GoPro'da aşağı kaydır → Tercihler → Kablosuz Bağlantılar → Cihaz Bağla → GoPro Quik. Sonra burada \"GoPro ekle\"ye bas ve eşleşme isteğini onayla.", "First connection: on the GoPro swipe down → Preferences → Wireless Connections → Connect Device → GoPro Quik. Then tap \"Add GoPro\" here and confirm the pairing request."),
     ("Adımlar yalnızca bu cihazda gösterilir. İstersen fotoğrafa ekleyeceğin değerler arasından \"Adım\"ı seçebilirsin. Erişimi iPhone Ayarlar > Sağlık > Veri Erişimi bölümünden de değiştirebilirsin.", "Steps are shown on this device only. You can pick \"Steps\" among the values to add to a photo. You can also change access in iPhone Settings > Health > Data Access."),
+    ("Keşif", "Explore"), ("Keşif haritası", "Explore map"), ("Sadece ben", "Only me"), ("Kapalı", "Off"), ("Kapat", "Close"), ("Hepsini göster", "Show all"), ("Konumum", "My location"),
+    ("Bitir, Keşif haritasına da işle", "Finish and add to Explore map"), ("Bitir, haritaya işleme", "Finish without adding to map"),
+    ("Yürüdüğün yerler haritada açılır", "Places you walk open up on the map"), ("%@ keşfedildi · bu hafta +%d", "%@ explored · +%d this week"),
+    ("%d aktivite", "%d activities"), ("Rotalar işleniyor…", "Processing routes…"), ("Keşfedilen alan", "Explored area"), ("Hücre", "Cells"), ("Bu hafta yeni", "New this week"),
+    ("Henüz keşfedilmiş yer yok. Aktivite kaydedince yürüdüğün yerler burada açılır; her aktivite için haritaya işlensin mi diye seçebilirsin.", "Nothing explored yet. Places you walk open up here after you record an activity; you can choose per activity whether it counts toward the map."),
     ("Kayıt ekran kilitliyken de sürsün diye konum izni \"Her zaman\" olmalı.", "Location permission must be \"Always\" so recording continues while the screen is locked."),
 ]
 let enStrings: [String: String] = Dictionary(enPairs, uniquingKeysWith: { a, _ in a })

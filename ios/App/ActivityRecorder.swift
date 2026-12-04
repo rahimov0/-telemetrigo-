@@ -63,6 +63,7 @@ struct Activity: Codable, Identifiable, Hashable {
     var baro: Bool? = nil        // yükseliş barometreden mi
     var cutReason: String? = nil // "vehicle" (araca binilen noktada) / "idle" (hareketsiz kalınan noktada) kesildiyse
     var preview: [[Double]]? = nil   // rota küçük resmi için seyreltilmiş [enlem, boylam]
+    var share: ShareMode? = nil      // harita paylaşım seçimi (yoksa: eski kayıt, "sadece ben")
     var gpxName: String { "Aktivite_\(Session.nameFmt.string(from: start)).gpx" }
 }
 
@@ -122,6 +123,11 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var speed: Double?          // m/s (anlık, yumuşatılmış)
     @Published var accuracy: Double?
     @Published var activities: [Activity] = []
+    /// Yeni kayıtlar için harita seçimi (kayıt öncesi seçilir, son seçim hatırlanır). Herkese açık seçenek hesap gelince açılır.
+    @Published var nextShare: ShareMode = {
+        let m = ShareMode(rawValue: UserDefaults.standard.string(forKey: "nextShare") ?? "") ?? .personal
+        return m == .shared ? .personal : m
+    }() { didSet { UserDefaults.standard.set(nextShare.rawValue, forKey: "nextShare") } }
     @Published var route: [CLLocationCoordinate2D] = []
     @Published var lastNote: String?
     @Published var autoEnded = 0                      // otomatik bitince artar: kayıt ekranı kapansın
@@ -198,7 +204,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     func start() {
         guard state == .idle else { return }
         if lm.authorizationStatus == .notDetermined { lm.requestWhenInUseAuthorization() }
-        let a = Activity(id: UUID().uuidString, type: type, start: Date())
+        let a = Activity(id: UUID().uuidString, type: type, start: Date(), share: nextShare)
         FileManager.default.createFile(atPath: pointsURL(a.id).path, contents: nil)
         handle = try? FileHandle(forWritingTo: pointsURL(a.id))
         engine = DistanceEngine(kind: type.kind)
@@ -285,6 +291,12 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         guard let i = activities.firstIndex(where: { $0.id == id }) else { return }
         activities[i].type = t
         saveMeta(activities[i]); writeGPX(activities[i], readPoints(id))
+    }
+    /// Aktivitenin harita seçimini değiştirir (sonradan da geçerli): Keşif hücreleri buna göre eklenir ya da çıkar
+    func setShare(_ id: String, to m: ShareMode) {
+        guard let i = activities.firstIndex(where: { $0.id == id }) else { return }
+        activities[i].share = m
+        saveMeta(activities[i])
     }
     func delete(_ a: Activity) {
         for u in [pointsURL(a.id), metaURL(a.id), gpxURL(a)] { try? FileManager.default.removeItem(at: u) }

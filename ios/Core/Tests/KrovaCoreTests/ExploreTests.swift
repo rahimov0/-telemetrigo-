@@ -1,0 +1,116 @@
+import XCTest
+@testable import KrovaCore
+
+final class ExploreTests: XCTestCase {
+    /// Doğuya doğru düz yürüyüş: lat 41, 1 sn aralık
+    private func line(meters m: Double, speed v: Double = 1.4, lat: Double = 41.0, lon: Double = 29.0, t0: Double = 1_000_000, hAcc: Double = 8) -> [Fix] {
+        let secs = Int(m / v)
+        let perDeg = 111_320.0 * cos(lat * .pi / 180)
+        return (0...secs).map { i in
+            Fix(t: t0 + Double(i), lat: lat, lon: lon + (Double(i) * v) / perDeg, hAcc: hAcc, speed: v)
+        }
+    }
+
+    func testHexGridBasics() {
+        // H3 belgelerindeki örnek: (37.3615593, -122.0553238) çözünürlük 5'te 85283473fffffff
+        guard let c = HexGrid.cell(lat: 37.3615593, lon: -122.0553238) else { return XCTFail("hücre yok") }
+        XCTAssertTrue(HexGrid.isValid(c))
+        XCTAssertEqual(HexGrid.parent(c, resolution: 5), 0x85283473fffffff)
+        let center = HexGrid.center(c)!
+        XCTAssertEqual(HexGrid.cell(lat: center.lat, lon: center.lon), c)
+        XCTAssertEqual(HexGrid.boundary(c).count, 6)
+        XCTAssertNil(HexGrid.cell(lat: 95, lon: 0))
+        XCTAssertNil(HexGrid.cell(lat: .nan, lon: 0))
+    }
+
+    func testStraightWalkCoversContiguousCells() {
+        let cells = ExploreEngine.cells(from: line(meters: 1000), kind: .walk)
+        // 1 km / ≈114 m hücre genişliği ≈ 9–12 hücre
+        XCTAssertTrue((8...16).contains(cells.count), "hücre sayısı \(cells.count)")
+        // Her hücrenin en az bir komşusu vardır: kopuk ada yok
+        let ids = Array(cells.keys)
+        for a in ids {
+            XCTAssertTrue(ids.contains { $0 != a && HexGrid.distance(a, $0) == 1 }, "komşusuz hücre")
+        }
+    }
+
+    func testDrivingKindsNeverCount() {
+        XCTAssertTrue(ExploreEngine.cells(from: line(meters: 1000, speed: 14), kind: .car).isEmpty)
+        XCTAssertTrue(ExploreEngine.cells(from: line(meters: 1000, speed: 14), kind: .motorcycle).isEmpty)
+        for k in [ActivityKind.walk, .run, .hike, .bike] { XCTAssertTrue(ExploreRules.eligible(k)) }
+    }
+
+    func testBadAccuracyPointsAreIgnored() {
+        var pts = line(meters: 600)
+        // ortadaki noktaları 80 m doğrulukla işaretle ve uzağa kaydır
+        for i in 200..<260 { pts[i].hAcc = 80; pts[i].lat += 0.05 }
+        let cells = ExploreEngine.cells(from: pts, kind: .walk)
+        let far = HexGrid.cell(lat: 41.05, lon: 29.002)!
+        XCTAssertNil(cells[far])
+        XCTAssertTrue(cells.count >= 4)
+    }
+
+    func testSingleGpsJumpIsRejected() {
+        var pts = line(meters: 600)
+        pts[150].lat += 0.045   // ≈ 5 km tek nokta sıçraması
+        let cells = ExploreEngine.cells(from: pts, kind: .walk)
+        let farCell = HexGrid.cell(lat: pts[150].lat, lon: pts[150].lon)!
+        XCTAssertNil(cells[farCell], "sıçrama noktası hücre üretmemeli")
+        XCTAssertTrue(cells.count >= 4 && cells.count <= 12)
+    }
+
+    func testTeleportAfterRepeatedJumpsContinuesFromNewPlace() {
+        // 300 m yürü, sonra 5 km öteye "ışınlan" ve orada yürümeye devam et
+        var a = line(meters: 300)
+        let t0 = a.last!.t + 1
+        let b = line(meters: 300, lat: 41.045, t0: t0)
+        a.append(contentsOf: b)
+        let cells = ExploreEngine.cells(from: a, kind: .walk)
+        let nearB = HexGrid.cell(lat: 41.045, lon: 29.003)!
+        XCTAssertTrue(cells.keys.contains { HexGrid.distance($0, nearB) ?? 99 <= 4 }, "yeni yerde hücre olmalı")
+        // iki bölge arası doldurulmaz: toplam hücre sayısı iki kısa yürüyüşün toplamı kadar
+        XCTAssertTrue(cells.count < 20, "arası doldurulmuş: \(cells.count)")
+    }
+
+    func testGapFillDoesNotConnectLongSignalLoss() {
+        var pts = line(meters: 200)
+        let t = pts.last!.t + 60                       // 60 sn sinyal yok
+        pts.append(Fix(t: t, lat: 41.0, lon: pts.last!.lon + 0.004, hAcc: 8, speed: 1.4))   // ≈ 336 m ileride
+        let cells = ExploreEngine.cells(from: pts, kind: .walk)
+        // 336 m > 250 m: arası doldurulmadığı için son hücrenin komşusu yok
+        let last = HexGrid.cell(lat: pts.last!.lat, lon: pts.last!.lon)!
+        XCTAssertEqual(cells[last]?.hits, 1)
+        let hasNeighbor = cells.keys.contains { $0 != last && HexGrid.distance($0, last) == 1 }
+        XCTAssertFalse(hasNeighbor)
+    }
+
+    func testRevisitCountsHits() {
+        // Gidiş-dönüş: aynı hücrelerden iki kez geçilir
+        var pts = line(meters: 400)
+        let back = line(meters: 400, t0: pts.last!.t + 1).reversed().enumerated().map { (i, f) -> Fix in
+            Fix(t: pts.last!.t + 1 + Double(i), lat: f.lat, lon: f.lon, hAcc: f.hAcc, speed: f.speed)
+        }
+        pts.append(contentsOf: back)
+        let cells = ExploreEngine.cells(from: pts, kind: .walk)
+        XCTAssertTrue(cells.values.contains { $0.hits >= 2 })
+        for v in cells.values { XCTAssertLessThanOrEqual(v.first, v.last) }
+    }
+
+    func testDeterministicAndOrderIndependentMerge() {
+        let pts = line(meters: 800)
+        let a = ExploreEngine.cells(from: pts, kind: .walk), b = ExploreEngine.cells(from: pts, kind: .walk)
+        XCTAssertEqual(a, b)
+        var m = a
+        ExploreEngine.merge(&m, b)
+        XCTAssertEqual(Set(m.keys), Set(a.keys))
+        for (k, v) in m { XCTAssertEqual(v.hits, a[k]!.hits * 2) }
+    }
+
+    func testShareModeDefaultsAndCoding() throws {
+        XCTAssertFalse(ShareMode.off.countsForExplore)
+        XCTAssertTrue(ShareMode.personal.countsForExplore)
+        XCTAssertTrue(ShareMode.shared.countsForExplore)
+        let data = try JSONEncoder().encode(ShareMode.personal)
+        XCTAssertEqual(try JSONDecoder().decode(ShareMode.self, from: data), .personal)
+    }
+}

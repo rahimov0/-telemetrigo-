@@ -1,0 +1,53 @@
+import Foundation
+import SwiftyH3
+
+/// Uber H3 altıgen ızgarasına tek giriş noktası. Uygulamanın geri kalanı yalnızca `UInt64` hücre kimliği kullanır;
+/// H3 kütüphanesi başka bir şeyle değiştirilmek istenirse yalnızca bu dosya değişir.
+public enum HexGrid {
+    /// Hücre çözünürlüğü: 10 ≈ 66 m kenar, ≈ 0,015 km². Yürüyüş için uygun; GPS sapması (5–10 m) bundan küçüğünde anlamsızlaşır.
+    /// Değiştirilirse `ExploreRules.version` artırılır ve tüm geçmiş rotalardan yeniden hesaplanır.
+    public static let resolution: Int = 10
+
+    private static var res: H3Cell.Resolution { .res10 }
+
+    /// Konumun hücresi; geçersiz koordinatta nil
+    public static func cell(lat: Double, lon: Double) -> UInt64? {
+        guard lat.isFinite, lon.isFinite, abs(lat) <= 90, abs(lon) <= 180 else { return nil }
+        let p = H3LatLng(latitudeDegs: lat, longitudeDegs: lon)
+        guard let c = try? p.cell(at: res) else { return nil }
+        return c.id
+    }
+
+    public static func isValid(_ id: UInt64) -> Bool { H3Cell(id).isValid }
+
+    /// Hücre merkezi (derece)
+    public static func center(_ id: UInt64) -> (lat: Double, lon: Double)? {
+        guard let c = try? H3Cell(id).center else { return nil }
+        return (c.latitudeDegs, c.longitudeDegs)
+    }
+
+    /// Hücre köşeleri (derece), çizim için
+    public static func boundary(_ id: UInt64) -> [(lat: Double, lon: Double)] {
+        guard let b = try? H3Cell(id).boundary else { return [] }
+        return b.map { ($0.latitudeDegs, $0.longitudeDegs) }
+    }
+
+    /// İki hücre arasındaki ızgara uzaklığı (komşu = 1); hesaplanamazsa nil
+    public static func distance(_ a: UInt64, _ b: UInt64) -> Int? {
+        guard let d = try? H3Cell(a).gridDistance(to: H3Cell(b)) else { return nil }
+        return Int(d)
+    }
+
+    /// a'dan b'ye ardışık komşu hücrelerle en kısa yol (ikisi dahil); hesaplanamazsa yalnızca uçlar
+    public static func path(from a: UInt64, to b: UInt64) -> [UInt64] {
+        if a == b { return [a] }
+        guard let p = try? H3Cell(a).path(to: H3Cell(b)), !p.isEmpty else { return [a, b] }
+        return p.map(\.id)
+    }
+
+    /// Üst (daha iri) çözünürlükteki hücre: mahalle/ilçe özetleri için
+    public static func parent(_ id: UInt64, resolution r: Int) -> UInt64? {
+        guard let res = H3Cell.Resolution(rawValue: Int32(r)), let p = try? H3Cell(id).parent(at: res) else { return nil }
+        return p.id
+    }
+}

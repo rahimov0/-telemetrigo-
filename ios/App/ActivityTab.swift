@@ -1260,19 +1260,27 @@ struct ActivitySettings: View {
         NavigationStack {
             List {
                 Section {
-                    Picker(L("Tema"), selection: $appearance) { Text(L("Sistem")).tag("system"); Text(L("Koyu")).tag("dark"); Text(L("Açık")).tag("light") }.pickerStyle(.segmented)
+                    OptionTiles(selection: $appearance, tint: .orange, options: [
+                        TileOption(value: "system", title: L("Sistem"), icon: "circle.lefthalf.filled"),
+                        TileOption(value: "dark", title: L("Koyu"), icon: "moon.stars.fill"),
+                        TileOption(value: "light", title: L("Açık"), icon: "sun.max.fill")])
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 } header: { head(L("Görünüm")) } footer: { foot(L("Video ekranı şimdilik her zaman koyu kalır.")) }
-                .listRowBackground(Theme.card)
 
                 Section {
-                    Picker(L("Dil"), selection: $lang) { Text(L("Otomatik")).tag("auto"); Text("Türkçe").tag("tr"); Text("English").tag("en") }.pickerStyle(.segmented)
+                    OptionTiles(selection: $lang, tint: .blue, options: [
+                        TileOption(value: "auto", title: L("Otomatik"), icon: "globe"),
+                        TileOption(value: "tr", title: "Türkçe", emoji: "🇹🇷"),
+                        TileOption(value: "en", title: "English", emoji: "🇬🇧")])
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 } header: { head(L("Dil")) } footer: { foot(L("Otomatik: telefon Türkçeyse Türkçe, değilse İngilizce. Fotoğraf ve video editörü şimdilik Türkçe kalır.")) }
-                .listRowBackground(Theme.card)
 
                 Section {
-                    Picker(L("Birim"), selection: $units) { Text(L("Kilometre (km, m)")).tag("metric"); Text(L("Mil (mi, ft)")).tag("imperial") }.pickerStyle(.segmented)
+                    OptionTiles(selection: $units, tint: .green, options: [
+                        TileOption(value: "metric", title: "km · m", subtitle: L("Kilometre"), icon: "ruler"),
+                        TileOption(value: "imperial", title: "mi · ft", subtitle: L("Mil"), icon: "ruler.fill")])
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 } header: { head(L("Birimler")) } footer: { foot(L("Mesafe, hız, tempo ve yükseklik gösterimini değiştirir. Kayıtlar değişmez. Kilometre bölümleri tablosu ve sesli bildirim şimdilik kilometre olarak kalır.")) }
-                .listRowBackground(Theme.card)
 
                 if FlyoverAd.privacyOptionsRequired {
                     Section {
@@ -1352,4 +1360,52 @@ struct ActivitySettings: View {
     }
     private func head(_ t: String) -> some View { Text(t).foregroundStyle(Theme.text2) }
     private func foot(_ t: String) -> some View { Text(t).foregroundStyle(Theme.text3) }
+}
+
+
+// MARK: Ayarlarda seçenek kutucukları
+
+struct TileOption<V: Hashable>: Identifiable {
+    let value: V
+    let title: String
+    var subtitle: String? = nil
+    var icon: String? = nil
+    var emoji: String? = nil
+    var id: V { value }
+}
+
+/// Bölümlü seçici yerine simgeli kutucuklar: seçili olan renkli çerçeve ve dolgu alır
+struct OptionTiles<V: Hashable>: View {
+    @Binding var selection: V
+    var tint: Color
+    let options: [TileOption<V>]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(options) { o in
+                let on = selection == o.value
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.easeOut(duration: 0.18)) { selection = o.value }
+                } label: {
+                    VStack(spacing: 8) {
+                        ZStack {
+                            Circle().fill(on ? tint.opacity(0.22) : Theme.card2).frame(width: 46, height: 46)
+                            if let e = o.emoji { Text(e).font(.system(size: 24)) }
+                            else if let i = o.icon { Image(systemName: i).font(.system(size: 20, weight: .semibold)).foregroundStyle(on ? tint : Theme.text2) }
+                        }
+                        Text(o.title).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.text : Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+                        if let sub = o.subtitle { Text(sub).font(.caption2).foregroundStyle(Theme.text3).lineLimit(1).offset(y: -4) }
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? tint : Color.clear, lineWidth: 2))
+                    .overlay(alignment: .topTrailing) {
+                        if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(tint).padding(8) }
+                    }
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 4)
+    }
 }

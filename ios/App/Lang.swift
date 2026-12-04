@@ -115,7 +115,7 @@ private let enPairs: [(String, String)] = [
     ("Sağlık'ta kilo/boy bulunamadı ya da erişim kapalı. iPhone Ayarlar > Sağlık > Veri Erişimi > KROVA'dan aç; ya da elle gir.", "No weight/height found in Health, or access is off. Enable it in iPhone Settings > Health > Data Access > KROVA, or enter it manually."),
     ("Sağlık'tan al", "Get from Health"), ("Sağlık'tan alındı.", "Imported from Health."), ("Serif", "Serif"), ("Sesli bildirim", "Voice updates"),
     ("Sil", "Delete"), ("Sistem", "System"), ("Spor", "Sports"), ("Standart", "Standard"),
-    ("Video ekranı şimdilik her zaman koyu kalır.", "The video screen always stays dark for now."), ("GoPro ile başlat", "Start with GoPro"), ("Kamerayı bağla, GPS ile birlikte kaydet; sonra videoya göstergeleri ekle", "Connect the camera and record with GPS; add the gauges to the video afterwards"), ("Stüdyo", "Studio"),
+    ("Video ekranı şimdilik her zaman koyu kalır.", "The video screen always stays dark for now."), ("Kilometre", "Kilometers"), ("Mil", "Miles"), ("GoPro ile başlat", "Start with GoPro"), ("Kamerayı bağla, GPS ile birlikte kaydet; sonra videoya göstergeleri ekle", "Connect the camera and record with GPS; add the gauges to the video afterwards"), ("Stüdyo", "Studio"),
     ("Süre", "Time"), ("Sürüş", "Drive"), ("Sıklık", "Frequency"), ("Tamam", "OK"), ("Tema", "Theme"), ("Tempo", "Pace"),
     ("Turuncu", "Orange"), ("Tür", "Type"), ("Tırmanış", "Climb"), ("Uygulamaya 10 dakikadır dönülmediği için kayıt iptal edildi.", "The recording was cancelled because the app was not reopened for 10 minutes."),
     ("Vazgeç", "Cancel"), ("Video hazırlanıyor", "Preparing video"),

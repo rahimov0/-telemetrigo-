@@ -20,7 +20,7 @@ struct AccountProfile: Codable, Equatable {
     var accepted_terms_at: String?
 }
 
-private struct Session: Codable {
+private struct AuthSession: Codable {
     var accessToken: String
     var refreshToken: String
     var expiresAt: Date
@@ -51,11 +51,11 @@ private enum Keychain {
     @Published private(set) var signedIn = false
     @Published var busy = false
     @Published var error: String?
-    private var session: Session?
+    private var session: AuthSession?
     private var nonce = ""
 
     init() {
-        if let d = Keychain.read(), let s = try? JSONDecoder().decode(Session.self, from: d) {
+        if let d = Keychain.read(), let s = try? JSONDecoder().decode(AuthSession.self, from: d) {
             session = s; signedIn = true
             Task { await loadProfile() }
         }
@@ -94,7 +94,7 @@ private enum Keychain {
     }
     private func store(_ data: Data) throws {
         let r = try JSONDecoder().decode(TokenResponse.self, from: data)
-        let s = Session(accessToken: r.access_token, refreshToken: r.refresh_token, expiresAt: Date().addingTimeInterval(r.expires_in - 30), userId: r.user.id)
+        let s = AuthSession(accessToken: r.access_token, refreshToken: r.refresh_token, expiresAt: Date().addingTimeInterval(r.expires_in - 30), userId: r.user.id)
         session = s; signedIn = true
         if let d = try? JSONEncoder().encode(s) { Keychain.write(d) }
     }

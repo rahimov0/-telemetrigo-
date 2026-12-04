@@ -128,6 +128,55 @@ private enum Keychain {
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_cells": ids, "p_parents": parents])
         if let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 { lastSig = sig }
     }
+    // MARK: Ortak harita, takip, engel, şikâyet
+    struct OwnerInfo: Decodable, Equatable { let display_name: String; let map_label: String; let color: String; let visibility: String }
+    struct OtherCell: Decodable, Equatable { let cell: Int64; let user_id: String; let profiles: OwnerInfo? }
+
+    /// Verilen çözünürlük-7 üst hücrelerindeki başkalarının hücreleri (engelliler sunucuda zaten görünmez)
+    func fetchOthers(parents: [UInt64]) async -> [OtherCell] {
+        guard let s = session, !parents.isEmpty, let tok = await validToken() else { return [] }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/shared_cells"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "select", value: "cell,user_id,profiles(display_name,map_label,color,visibility)"),
+                        URLQueryItem(name: "parent", value: "in.(" + parents.map { String(Int64(bitPattern: $0)) }.joined(separator: ",") + ")"),
+                        URLQueryItem(name: "user_id", value: "neq.\(s.userId)"), URLQueryItem(name: "limit", value: "6000")]
+        var req = URLRequest(url: c.url!); apply(&req, tok)
+        guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return [] }
+        return (try? JSONDecoder().decode([OtherCell].self, from: d)) ?? []
+    }
+    /// nil: takip etmiyorsun, "pending": onay bekliyor, "accepted": takip ediyorsun
+    func followStatus(_ uid: String) async -> String? {
+        guard let s = session, let tok = await validToken() else { return nil }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/follows"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "follower", value: "eq.\(s.userId)"), URLQueryItem(name: "followee", value: "eq.\(uid)"), URLQueryItem(name: "select", value: "status")]
+        var req = URLRequest(url: c.url!); apply(&req, tok)
+        guard let (d, _) = try? await URLSession.shared.data(for: req), let a = try? JSONDecoder().decode([[String: String]].self, from: d) else { return nil }
+        return a.first?["status"]
+    }
+    @discardableResult func follow(_ uid: String) async -> Bool {
+        await mutate("rest/v1/follows", ["follower": session?.userId ?? "", "followee": uid])
+    }
+    @discardableResult func unfollow(_ uid: String) async -> Bool {
+        guard let s = session, let tok = await validToken() else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/follows"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "follower", value: "eq.\(s.userId)"), URLQueryItem(name: "followee", value: "eq.\(uid)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "DELETE"; apply(&req, tok)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+    @discardableResult func block(_ uid: String) async -> Bool {
+        await mutate("rest/v1/blocks", ["blocker": session?.userId ?? "", "blocked": uid])
+    }
+    @discardableResult func report(_ uid: String, reason: String) async -> Bool {
+        await mutate("rest/v1/reports", ["reporter": session?.userId ?? "", "target": uid, "reason": String(reason.prefix(500))])
+    }
+    private func mutate(_ path: String, _ body: [String: String]) async -> Bool {
+        guard let tok = await validToken() else { return false }
+        var req = URLRequest(url: Backend.url.appendingPathComponent(path)); req.httpMethod = "POST"; apply(&req, tok)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+
     func signOut() { clear() }
     private func clear() { session = nil; signedIn = false; profile = nil; lastSig = 0; Keychain.delete() }
 

@@ -141,6 +141,16 @@ private struct HexItem: Identifiable {
     let coords: [CLLocationCoordinate2D]
     let fresh: Bool
 }
+private struct OtherHex: Identifiable {
+    let id: UInt64
+    let coords: [CLLocationCoordinate2D]
+    let color: Color
+}
+private struct OtherDot: Identifiable {
+    let id: UInt64
+    let coord: CLLocationCoordinate2D
+    let color: Color
+}
 /// Uzaktan bakışta altıgenler çok küçüldüğünden her grup sabit boyutlu bir nokta olarak gösterilir (altıgenler hiçbir zaman büyümez)
 private struct DotItem: Identifiable {
     let id: UInt64
@@ -156,6 +166,13 @@ struct ExploreView: View {
     @State private var items: [HexItem] = []
     @State private var dots: [DotItem] = []
     @State private var boundaryCache: [UInt64: [CLLocationCoordinate2D]] = [:]
+    @State private var showAll = false
+    @State private var others: [UInt64: AccountStore.OtherCell] = [:]
+    @State private var otherHex: [OtherHex] = []
+    @State private var otherDots: [OtherDot] = []
+    @State private var selected: AccountStore.OtherCell?
+    @State private var zoomHint = false
+    @State private var fetchTask: Task<Void, Never>?
 
     @ObservedObject var account: AccountStore
     /// Girişliyse seçtiğin harita rengi; değilse varsayılan turkuaz
@@ -163,8 +180,15 @@ struct ExploreView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            MapReader { proxy in
             Map(position: $cam) {
                 UserAnnotation()
+                ForEach(otherHex) { o in
+                    MapPolygon(coordinates: o.coords).foregroundStyle(o.color.opacity(0.5)).stroke(o.color.opacity(0.9), lineWidth: 0.8)
+                }
+                ForEach(otherDots) { d in
+                    Annotation("", coordinate: d.coord, anchor: .center) { Circle().fill(d.color.opacity(0.85)).frame(width: 7, height: 7) }
+                }
                 ForEach(items) { it in
                     MapPolygon(coordinates: it.coords)
                         .foregroundStyle(tint.opacity(it.fresh ? 0.55 : 0.38))
@@ -180,10 +204,27 @@ struct ExploreView: View {
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .environment(\.colorScheme, .dark)
             .onMapCameraChange(frequency: .onEnd) { ctx in region = ctx.region; refresh() }
+            .onTapGesture { pt in
+                guard showAll, let c = proxy.convert(pt, from: .local), let id = HexGrid.cell(lat: c.latitude, lon: c.longitude), let o = others[id] else { return }
+                selected = o
+            }
+            }
             .ignoresSafeArea()
 
             VStack(spacing: 12) {
                 HStack {
+                    if account.signedIn {
+                        HStack(spacing: 0) {
+                            ForEach([false, true], id: \.self) { all in
+                                Text(all ? L("Herkes") : L("Benim")).font(.footnote.weight(.semibold))
+                                    .foregroundStyle(showAll == all ? Theme.onAcc : Theme.text)
+                                    .padding(.horizontal, 14).frame(height: 36)
+                                    .background(showAll == all ? tint : Color.clear, in: Capsule())
+                                    .contentShape(Capsule())
+                                    .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { showAll = all }; refresh() }
+                            }
+                        }.padding(2).background(.ultraThinMaterial, in: Capsule())
+                    }
                     Spacer()
                     if store.busy { ProgressView().tint(Theme.text).padding(10).background(.ultraThinMaterial, in: Circle()) }
                     Button { if let b = store.bounds { withAnimation { cam = .region(b) } } } label: {
@@ -195,10 +236,15 @@ struct ExploreView: View {
                             .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
                     }.accessibilityLabel(L("Konumum"))
                 }.padding(.horizontal, 16).padding(.top, 8)
+                if showAll && zoomHint {
+                    Text(L("Başkalarının alanlarını görmek için haritayı yakınlaştır")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text)
+                        .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
+                }
                 Spacer()
                 statsPanel
             }
         }
+        .sheet(item: $selected) { o in PlayerCard(account: account, cell: o).presentationDetents([.height(330)]).environment(\.colorScheme, .dark) }
         .background(Theme.bg)
         .onAppear { cam = .userLocation(fallback: store.bounds.map { .region($0) } ?? .automatic); refresh() }
         .onChange(of: store.cells.count) { _, _ in boundaryCache = [:]; refresh() }
@@ -228,7 +274,45 @@ struct ExploreView: View {
 
     /// Altıgenler her zaman aynı gerçek boyutta (≈ 43 m) çizilir; yalnızca yakından bakınca görünürler.
     /// Uzaktan bakınca altıgen yerine sabit boyutlu noktalar gösterilir, böylece harita küçüldükçe işaretler büyümez.
+    private func refreshOthers() {
+        guard showAll, let r = region else { otherHex = []; otherDots = []; zoomHint = false; fetchTask?.cancel(); return }
+        let span = r.span.latitudeDelta
+        guard span <= 0.4 else { otherHex = []; otherDots = []; others = [:]; zoomHint = true; return }
+        zoomHint = false
+        // Görünen alanı kapsayan çözünürlük-7 üst hücreleri
+        var parents = Set<UInt64>()
+        for i in 0...9 { for j in 0...9 {
+            let la = r.center.latitude + (Double(i) / 9 - 0.5) * r.span.latitudeDelta * 1.2
+            let lo = r.center.longitude + (Double(j) / 9 - 0.5) * r.span.longitudeDelta * 1.2
+            if let c = HexGrid.cell(lat: la, lon: lo), let p = HexGrid.parent(c, resolution: 7) { parents.insert(p) }
+        } }
+        fetchTask?.cancel()
+        let list = Array(parents.prefix(60))
+        fetchTask = Task {
+            let res = await account.fetchOthers(parents: list)
+            if Task.isCancelled { return }
+            var map: [UInt64: AccountStore.OtherCell] = [:]
+            for o in res { map[UInt64(bitPattern: o.cell)] = o }
+            others = map
+            func color(_ o: AccountStore.OtherCell) -> Color { Color(hex: o.profiles?.color ?? "#9CA3AF") }
+            if span <= 0.03, map.count <= 3000 {
+                otherDots = []
+                otherHex = map.map { id, o in
+                    let coords = HexGrid.boundary(id).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+                    return OtherHex(id: id, coords: coords, color: color(o))
+                }
+            } else {
+                otherHex = []
+                otherDots = map.prefix(1500).compactMap { id, o in
+                    guard let c = HexGrid.center(id) else { return nil }
+                    return OtherDot(id: id, coord: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon), color: color(o))
+                }
+            }
+        }
+    }
+
     private func refresh() {
+        refreshOthers()
         guard let r = region else { items = []; dots = []; return }
         let span = r.span.latitudeDelta
         let pad = 1.25
@@ -265,5 +349,64 @@ struct ExploreView: View {
             guard let c = store.center(id) else { return nil }
             return DotItem(id: id, coord: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon), fresh: now - agg.last < 7 * 86_400)
         }
+    }
+}
+
+
+extension AccountStore.OtherCell: Identifiable { var id: Int64 { cell } }
+
+/// Haritada bir alana dokununca açılan oyuncu kartı: ad (ya da anonim), takip, engelle, şikâyet
+struct PlayerCard: View {
+    @ObservedObject var account: AccountStore
+    let cell: AccountStore.OtherCell
+    @Environment(\.dismiss) private var dismiss
+    @State private var status: String?
+    @State private var loaded = false
+    @State private var reportOpen = false
+    @State private var blockOpen = false
+    @State private var note: String?
+
+    private var named: Bool { cell.profiles?.map_label == "name" }
+    private var title: String { named ? (cell.profiles?.display_name ?? L("Oyuncu")) : L("Anonim oyuncu") }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                Circle().fill(Color(hex: cell.profiles?.color ?? "#9CA3AF")).frame(width: 44, height: 44)
+                    .overlay(Image(systemName: named ? "person.fill" : "eye.slash.fill").foregroundStyle(.white.opacity(0.9)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                    Text(named ? (cell.profiles?.visibility == "open" ? L("Açık profil") : L("Kapalı profil")) : L("Kimliğini gizliyor")).font(.footnote).foregroundStyle(Theme.text2)
+                }
+                Spacer()
+            }
+            if named {
+                Button {
+                    Task {
+                        if status == nil { await account.follow(cell.user_id) } else { await account.unfollow(cell.user_id) }
+                        status = await account.followStatus(cell.user_id)
+                    }
+                } label: {
+                    Text(status == "accepted" ? L("Takiptesin") : status == "pending" ? L("İstek gönderildi") : L("Takip et")).frame(maxWidth: .infinity)
+                }.buttonStyle(AccButton(height: 46)).disabled(!loaded)
+            }
+            HStack(spacing: 10) {
+                Button { blockOpen = true } label: { Label(L("Engelle"), systemImage: "nosign").frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
+                Button { reportOpen = true } label: { Label(L("Şikâyet et"), systemImage: "flag").frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
+            }
+            if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2) }
+            Spacer(minLength: 0)
+        }
+        .padding(20).background(Theme.bg.ignoresSafeArea())
+        .task { if named { status = await account.followStatus(cell.user_id) }; loaded = true }
+        .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reportOpen, titleVisibility: .visible) {
+            ForEach([L("Uygunsuz ad"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in
+                Button(r) { Task { note = await account.report(cell.user_id, reason: r) ? L("Şikâyetin alındı. Teşekkürler.") : L("Şikâyet gönderilemedi.") } }
+            }
+        }
+        .alert(L("Bu oyuncu engellensin mi?"), isPresented: $blockOpen) {
+            Button(L("Engelle"), role: .destructive) { Task { if await account.block(cell.user_id) { dismiss() } else { note = L("Engellenemedi.") } } }
+            Button(L("Vazgeç"), role: .cancel) {}
+        } message: { Text(L("Birbirinizin alanlarını ve profillerini göremezsiniz.")) }
     }
 }

@@ -175,6 +175,8 @@ struct ExploreView: View {
     @State private var otherDots: [OtherDot] = []
     @State private var selected: AccountStore.OtherCell?
     @State private var zoomHint = false
+    @State private var othersLoaded = false
+    @State private var stats: MyStats?
     @State private var arena = false
     @State private var unread = 0
     @AppStorage("feedSeen") private var feedSeen = 0.0
@@ -218,51 +220,21 @@ struct ExploreView: View {
             .ignoresSafeArea()
 
             VStack(spacing: 12) {
-                HStack {
-                    if account.signedIn {
-                        HStack(spacing: 0) {
-                            ForEach([false, true], id: \.self) { all in
-                                Text(all ? L("Herkes") : L("Benim")).font(.footnote.weight(.semibold))
-                                    .foregroundStyle(showAll == all ? Theme.onAcc : Theme.text)
-                                    .padding(.horizontal, 14).frame(height: 36)
-                                    .background(showAll == all ? tint : Color.clear, in: Capsule())
-                                    .contentShape(Capsule())
-                                    .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { showAll = all }; refresh() }
-                            }
-                        }.padding(2).background(.ultraThinMaterial, in: Capsule())
-                    }
+                HStack(alignment: .top) {
+                    if account.signedIn { modeSwitch }
                     Spacer()
-                    if account.signedIn && account.profile != nil {
-                        Button { arena = true } label: {
-                            Image(systemName: "trophy.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                                .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                                .overlay(alignment: .topTrailing) {
-                                    if unread > 0 {
-                                        Text("\(min(unread, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule()).offset(x: 4, y: -4)
-                                    }
-                                }
-                        }.buttonStyle(.plain).accessibilityLabel(L("Alan oyunu"))
+                    VStack(spacing: 10) {
+                        if store.busy { ProgressView().tint(Theme.text).frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle()) }
+                        mapButton("arrow.up.left.and.arrow.down.right", L("Hepsini göster")) { if let b = store.bounds { withAnimation { cam = .region(b) } } }
+                        mapButton("location.fill", L("Konumum")) { withAnimation { cam = .userLocation(fallback: .automatic) } }
                     }
-                    if store.busy { ProgressView().tint(Theme.text).padding(10).background(.ultraThinMaterial, in: Circle()) }
-                    Button { if let b = store.bounds { withAnimation { cam = .region(b) } } } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                            .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                    }.buttonStyle(.plain).accessibilityLabel(L("Hepsini göster"))
-                    Button { withAnimation { cam = .userLocation(fallback: .automatic) } } label: {
-                        Image(systemName: "location.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                            .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                    }.buttonStyle(.plain).accessibilityLabel(L("Konumum"))
                 }.padding(.horizontal, 16).padding(.top, 8)
-                if showAll && zoomHint {
-                    Text(L("Başkalarının alanlarını görmek için haritayı yakınlaştır")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text)
-                        .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
-                }
                 Spacer()
                 statsPanel
             }
         }
-        .task(id: arena) { await refreshUnread() }
+        .task(id: arena) { await refreshUnread(); if !arena { stats = await account.myStats() } }
+        .task(id: showAll) { if showAll { stats = await account.myStats() } }
         .sheet(isPresented: $arena) {
             ArenaSheet(account: account) { id in
                 if let c = HexGrid.center(id) {
@@ -277,26 +249,108 @@ struct ExploreView: View {
         .onChange(of: store.cells.count) { _, _ in boundaryCache = [:]; refresh() }
     }
 
-    private var statsPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(L("Keşif"), systemImage: "map.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                Spacer()
-                Text(LF("%d aktivite", store.activityCount)).font(.caption.weight(.semibold)).foregroundStyle(Theme.text2)
-            }
-            if store.cellCount == 0 {
-                Text(store.busy ? L("Rotalar işleniyor…") : L("Henüz keşfedilmiş yer yok. Aktivite kaydedince yürüdüğün yerler burada açılır; her aktivite için haritaya işlensin mi diye seçebilirsin.")).font(.subheadline).foregroundStyle(Theme.text2)
-            } else {
-                HStack(alignment: .top) {
-                    StatCell(label: L("Keşfedilen alan"), value: Fmt.num(Units.imperial ? store.areaKm2 * 0.386102 : store.areaKm2, store.areaKm2 < 10 ? 2 : 1), unit: Units.imperial ? "mi²" : "km²", tint: tint, big: true)
-                    StatCell(label: L("Hücre"), value: store.cellCount.formatted(.number.locale(AppLang.locale)), big: true)
-                    StatCell(label: L("Bu hafta yeni"), value: "+\(store.newThisWeek)", tint: Theme.acc, big: true)
+    private var modeSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach([false, true], id: \.self) { all in
+                HStack(spacing: 6) {
+                    Image(systemName: all ? "person.2.fill" : "figure.walk").font(.system(size: 13, weight: .bold))
+                    Text(all ? L("Herkes") : L("Benim")).font(.subheadline.weight(.semibold))
                 }
+                .foregroundStyle(showAll == all ? Theme.onAcc : Theme.text)
+                .padding(.horizontal, 16).frame(height: 40)
+                .background(showAll == all ? tint : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+                .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { showAll = all }; refresh() }
             }
         }
+        .padding(3).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+    }
+    private func mapButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        }.buttonStyle(.plain).accessibilityLabel(label)
+    }
+    private func tile(_ icon: String, _ value: String, _ label: String, _ c: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(c)
+            Text(value).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.text)
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.text2).lineLimit(1)
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(c.opacity(0.13), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var statsPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if showAll { arenaPanel } else { personalPanel }
+        }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
         .padding(.horizontal, 12).padding(.bottom, 8 + Theme.tabBarSpace)
+    }
+
+    /// "Benim": yalnızca kendi keşfin (hesap gerekmez)
+    @ViewBuilder private var personalPanel: some View {
+        HStack {
+            Label(L("Keşfim"), systemImage: "map.fill").font(.headline).foregroundStyle(Theme.text)
+            Spacer()
+            Text(LF("%d aktivite", store.activityCount)).font(.caption.weight(.semibold)).foregroundStyle(Theme.text2)
+                .padding(.horizontal, 10).frame(height: 26).background(Color.white.opacity(0.08), in: Capsule())
+        }
+        if store.cellCount == 0 {
+            Text(store.busy ? L("Rotalar işleniyor…") : L("Henüz keşfedilmiş yer yok. Aktivite kaydedince yürüdüğün yerler burada açılır; her aktivite için haritaya işlensin mi diye seçebilirsin.")).font(.subheadline).foregroundStyle(Theme.text2)
+        } else {
+            HStack(spacing: 10) {
+                tile("map", Fmt.num(Units.imperial ? store.areaKm2 * 0.386102 : store.areaKm2, store.areaKm2 < 10 ? 2 : 1) + (Units.imperial ? " mi²" : " km²"), L("Keşfedilen alan"), tint)
+                tile("hexagon.fill", store.cellCount.formatted(.number.locale(AppLang.locale)), L("Hücre"), Color(red: 0.38, green: 0.65, blue: 0.98))
+                tile("flame.fill", "+\(store.newThisWeek)", L("Bu hafta yeni"), Theme.acc)
+            }
+        }
+    }
+
+    /// "Herkes": alan oyunu (kendi sahip olduğun alanlar, sıra ve bu bölgedeki hareket)
+    @ViewBuilder private var arenaPanel: some View {
+        HStack {
+            Label(L("Alan oyunu"), systemImage: "hexagon.fill").font(.headline).foregroundStyle(Theme.text)
+            Spacer()
+            if account.profile != nil {
+                Button { arena = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trophy.fill").font(.system(size: 12, weight: .bold))
+                        Text(L("Sıralama ve akış")).font(.caption.weight(.semibold))
+                        if unread > 0 { Text("\(min(unread, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule()) }
+                    }
+                    .foregroundStyle(Theme.text).padding(.horizontal, 12).frame(height: 30).background(Color.white.opacity(0.1), in: Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
+        if account.profile == nil {
+            Text(L("Alan oyununa katılmak için Profil sekmesinden hesabını tamamla.")).font(.subheadline).foregroundStyle(Theme.text2)
+        } else {
+            HStack(spacing: 10) {
+                tile("hexagon.fill", "\(stats?.owned ?? 0)", L("alanın"), tint)
+                tile("shield.fill", "\(stats?.shielded ?? 0)", L("kalkanlı"), Color(red: 0.38, green: 0.65, blue: 0.98))
+                tile("trophy.fill", stats?.rank.map { "#\($0)" } ?? "–", L("sıran"), Theme.acc)
+            }
+            Label(regionNote, systemImage: zoomHint ? "plus.magnifyingglass" : "mappin.and.ellipse").font(.footnote).foregroundStyle(Theme.text2)
+            if (stats?.owned ?? 0) == 0 {
+                Text(L("İlk alanını almak için bir aktiviteyi \"Herkese açık\" kaydet.")).font(.footnote.weight(.semibold)).foregroundStyle(tint)
+            }
+        }
+    }
+    /// Görünen bölgede kaç alan ve oyuncu var
+    private var regionNote: String {
+        if zoomHint { return L("Başkalarının alanlarını görmek için haritayı yakınlaştır") }
+        if !othersLoaded { return L("Bölge yükleniyor…") }
+        if others.isEmpty { return L("Bu bölgede henüz kimse alan almamış") }
+        let players = Set(others.values.map(\.user_id)).count
+        return LF("Bu bölgede %d alan, %d oyuncu", others.count, players)
     }
 
     /// Altıgenler her zaman aynı gerçek boyutta (≈ 43 m) çizilir; yalnızca yakından bakınca görünürler.
@@ -312,6 +366,7 @@ struct ExploreView: View {
         let span = r.span.latitudeDelta
         guard span <= 0.4 else { otherHex = []; otherDots = []; others = [:]; zoomHint = true; return }
         zoomHint = false
+        othersLoaded = false
         // Görünen alanı kapsayan çözünürlük-7 üst hücreleri
         var parents = Set<UInt64>()
         for i in 0...9 { for j in 0...9 {
@@ -327,6 +382,7 @@ struct ExploreView: View {
             var map: [UInt64: AccountStore.OtherCell] = [:]
             for o in res { map[UInt64(bitPattern: o.cell)] = o }
             others = map
+            othersLoaded = true
             func color(_ o: AccountStore.OtherCell) -> Color { Color(hex: o.profiles?.color ?? "#9CA3AF") }
             if span <= 0.03, map.count <= 3000 {
                 otherDots = []

@@ -189,8 +189,17 @@ struct ActivityTab: View {
             case .year: return cal.date(byAdding: .year, value: -back, to: cur) ?? cur
             }
         }()
-        GoalsCard(period: gp, ref: ref, group: group,
-                  acts: act.activities.map { GoalActivity(start: $0.start, kind: $0.type.kind, distance: $0.distance, moving: $0.moving, gain: $0.gain, kcal: Cal.active($0)) })
+        let recorded = act.activities.map { GoalActivity(start: $0.start, kind: $0.type.kind, distance: $0.distance, moving: $0.moving, gain: $0.gain, kcal: Cal.active($0)) }
+        // Kayıt başlatmadan yürüyüş: Sağlık'taki günlük mesafe fazlası gün/hafta hedefine eklenir (yalnızca yüklü hafta için; ay/yılda eksik veri olmasın diye eklenmez)
+        let extra: [GoalActivity] = {
+            guard group == .sport, health.connected, gp == .day || gp == .week else { return [] }
+            let iv = GoalEngine.interval(gp, containing: ref)
+            let days = health.weekDist.filter { iv.contains($0.key) }
+            let need = gp == .day ? 1 : 7
+            guard days.count >= need else { return [] }
+            return GoalEngine.healthTopUp(acts: recorded, healthDaily: days)
+        }()
+        GoalsCard(period: gp, ref: ref, group: group, acts: recorded + extra)
     }
     private func stepsFor(_ d: Date) -> Int {
         if Calendar.current.isDate(d, inSameDayAs: selDay) { return daySteps }

@@ -12,8 +12,10 @@ public struct GoalActivity: Sendable, Equatable {
     public var moving: Double
     public var gain: Double
     public var kcal: Double?
-    public init(start: Date, kind: ActivityKind, distance: Double, moving: Double, gain: Double = 0, kcal: Double? = nil) {
-        self.start = start; self.kind = kind; self.distance = distance; self.moving = moving; self.gain = gain; self.kcal = kcal
+    /// Kayıt başlatılmadan yapılan yürüyüş (Sağlık'tan): yalnızca mesafeye katkı verir, sayıya ve önerilere girmez
+    public var fromHealth: Bool
+    public init(start: Date, kind: ActivityKind, distance: Double, moving: Double, gain: Double = 0, kcal: Double? = nil, fromHealth: Bool = false) {
+        self.start = start; self.kind = kind; self.distance = distance; self.moving = moving; self.gain = gain; self.kcal = kcal; self.fromHealth = fromHealth
     }
 }
 
@@ -75,10 +77,26 @@ public enum GoalEngine {
         switch metric {
         case .distance: return list.reduce(0) { $0 + $1.distance }
         case .time: return list.reduce(0) { $0 + $1.moving }
-        case .count: return Double(list.count)
+        case .count: return Double(list.filter { !$0.fromHealth }.count)
         case .elevation: return list.reduce(0) { $0 + $1.gain }
         case .calories: return list.reduce(0) { $0 + ($1.kcal ?? 0) }
         }
+    }
+
+    /// Sağlık'taki günlük yürüme/koşma mesafesinden, kayıtlı yürüyüş/koşu/doğa yürüyüşü mesafesini düşüp kalan farkı
+    /// "kayıtsız yürüyüş" olarak döndürür. Sağlık bu uygulamanın yazdığı kayıtları da içerdiği için günün büyüğü alınır, çift sayılmaz.
+    public static func healthTopUp(acts: [GoalActivity], healthDaily: [Date: Double], calendar cal: Calendar = GoalEngine.calendar) -> [GoalActivity] {
+        var out: [GoalActivity] = []
+        for (day, meters) in healthDaily where meters > 0 {
+            let start = cal.startOfDay(for: day)
+            let recorded = acts.filter { !$0.fromHealth && $0.kind != .bike && $0.kind.group == .sport && cal.isDate($0.start, inSameDayAs: start) }
+                .reduce(0) { $0 + $1.distance }
+            let extra = meters - recorded
+            if extra >= 50 {
+                out.append(GoalActivity(start: start.addingTimeInterval(12 * 3600), kind: .walk, distance: extra, moving: 0, fromHealth: true))
+            }
+        }
+        return out
     }
 
     /// `ref`: hangi dönemin gösterileceği (içinde bulunduğu dönem); `now`: şimdiki an (tempo ve kalan gün için)
@@ -107,7 +125,7 @@ public enum GoalEngine {
     public static func suggestion(metric: GoalMetric, period: GoalPeriod, group: ActivityGroup, kind: ActivityKind?,
                                   acts: [GoalActivity], now: Date = Date(), calendar cal: Calendar = GoalEngine.calendar) -> Double? {
         let probe = Goal(metric: metric, period: period, target: 1, group: group, kind: kind)
-        let list = acts.filter { matches(probe, $0) }
+        let list = acts.filter { matches(probe, $0) && !$0.fromHealth }
         var avg: Double
         if period == .day {
             let from = cal.date(byAdding: .day, value: -28, to: cal.startOfDay(for: now)) ?? now

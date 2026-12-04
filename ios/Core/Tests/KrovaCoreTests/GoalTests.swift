@@ -105,4 +105,22 @@ final class GoalTests: XCTestCase {
         let d = try JSONEncoder().encode([g])
         XCTAssertEqual(try JSONDecoder().decode([Goal].self, from: d), [g])
     }
+
+    func testHealthTopUpAddsOnlyUnrecordedDistance() {
+        let cal = GoalEngine.calendar
+        let day = cal.startOfDay(for: Date())
+        let rec = [GoalActivity(start: day.addingTimeInterval(3600), kind: .walk, distance: 1000, moving: 600)]
+        // Sağlık 1,8 km: 0,8 km kayıtsız
+        let t = GoalEngine.healthTopUp(acts: rec, healthDaily: [day: 1800])
+        XCTAssertEqual(t.count, 1); XCTAssertEqual(t[0].distance, 800, accuracy: 0.1); XCTAssertTrue(t[0].fromHealth)
+        // Sağlık kayıttan az ya da eşit: çift sayılmaz
+        XCTAssertTrue(GoalEngine.healthTopUp(acts: rec, healthDaily: [day: 1000]).isEmpty)
+        // Hedef hesabı: mesafe artar, sayı artmaz
+        let g = Goal(metric: .distance, period: .day, target: 2000, group: .sport)
+        XCTAssertEqual(GoalEngine.progress(g, rec + t, ref: day).value, 1800, accuracy: 0.1)
+        let c = Goal(metric: .count, period: .day, target: 1, group: .sport)
+        XCTAssertEqual(GoalEngine.progress(c, rec + t, ref: day).value, 1)
+        // Hiç kayıt yok, yalnızca Sağlık yürüyüşü
+        XCTAssertEqual(GoalEngine.progress(g, GoalEngine.healthTopUp(acts: [], healthDaily: [day: 1500]), ref: day).value, 1500, accuracy: 0.1)
+    }
 }

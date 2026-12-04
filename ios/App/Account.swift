@@ -126,19 +126,45 @@ private enum Keychain {
         let ids = cells.map { Int64(bitPattern: $0) }
         let parents = cells.map { Int64(bitPattern: HexGrid.parent($0, resolution: 7) ?? 0) }
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_cells": ids, "p_parents": parents])
-        if let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 { lastSig = sig }
+        if let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 {
+            lastSig = sig
+            await claim(cells)
+        }
+    }
+    /// Paylaşılan hücreleri sahiplen (kalkanlı başkasının hücresi sunucuda atlanır); 2000'lik parçalarla
+    func claim(_ cells: [UInt64]) async {
+        guard let tok = await validToken() else { return }
+        let ids = cells.map { Int64(bitPattern: $0) }
+        for start in stride(from: 0, to: ids.count, by: 2000) {
+            var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/claim_my_cells")); req.httpMethod = "POST"; apply(&req, tok)
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_cells": Array(ids[start..<min(start + 2000, ids.count)])])
+            _ = try? await URLSession.shared.data(for: req)
+        }
     }
     // MARK: Ortak harita, takip, engel, şikâyet
     struct OwnerInfo: Decodable, Equatable { let display_name: String; let map_label: String; let color: String; let visibility: String }
-    struct OtherCell: Decodable, Equatable { let cell: Int64; let user_id: String; let profiles: OwnerInfo? }
+    struct OtherCell: Decodable, Equatable {
+        let cell: Int64; let user_id: String; let shield_until: Date?; let profiles: OwnerInfo?
+        enum CodingKeys: String, CodingKey { case cell, shield_until, profiles; case user_id = "owner" }
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            cell = try c.decode(Int64.self, forKey: .cell); user_id = try c.decode(String.self, forKey: .user_id)
+            profiles = try? c.decode(OwnerInfo.self, forKey: .profiles)
+            if let s = try? c.decode(String.self, forKey: .shield_until) {
+                let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                shield_until = f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+            } else { shield_until = nil }
+        }
+        var shielded: Bool { (shield_until ?? .distantPast) > Date() }
+    }
 
     /// Verilen çözünürlük-7 üst hücrelerindeki başkalarının hücreleri (engelliler sunucuda zaten görünmez)
     func fetchOthers(parents: [UInt64]) async -> [OtherCell] {
         guard let s = session, !parents.isEmpty, let tok = await validToken() else { return [] }
-        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/shared_cells"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "select", value: "cell,user_id,profiles(display_name,map_label,color,visibility)"),
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/cell_owners"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "select", value: "cell,owner,shield_until,profiles(display_name,map_label,color,visibility)"),
                         URLQueryItem(name: "parent", value: "in.(" + parents.map { String(Int64(bitPattern: $0)) }.joined(separator: ",") + ")"),
-                        URLQueryItem(name: "user_id", value: "neq.\(s.userId)"), URLQueryItem(name: "limit", value: "6000")]
+                        URLQueryItem(name: "owner", value: "neq.\(s.userId)"), URLQueryItem(name: "limit", value: "6000")]
         var req = URLRequest(url: c.url!); apply(&req, tok)
         guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return [] }
         return (try? JSONDecoder().decode([OtherCell].self, from: d)) ?? []

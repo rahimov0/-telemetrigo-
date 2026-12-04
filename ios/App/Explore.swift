@@ -145,6 +145,7 @@ private struct OtherHex: Identifiable {
     let id: UInt64
     let coords: [CLLocationCoordinate2D]
     let color: Color
+    let shielded: Bool
 }
 private struct OtherDot: Identifiable {
     let id: UInt64
@@ -184,7 +185,7 @@ struct ExploreView: View {
             Map(position: $cam) {
                 UserAnnotation()
                 ForEach(otherHex) { o in
-                    MapPolygon(coordinates: o.coords).foregroundStyle(o.color.opacity(0.5)).stroke(o.color.opacity(0.9), lineWidth: 0.8)
+                    MapPolygon(coordinates: o.coords).foregroundStyle(o.color.opacity(o.shielded ? 0.75 : 0.45)).stroke(o.shielded ? Color.white.opacity(0.9) : o.color.opacity(0.9), lineWidth: o.shielded ? 1.4 : 0.8)
                 }
                 ForEach(otherDots) { d in
                     Annotation("", coordinate: d.coord, anchor: .center) { Circle().fill(d.color.opacity(0.85)).frame(width: 7, height: 7) }
@@ -299,7 +300,7 @@ struct ExploreView: View {
                 otherDots = []
                 otherHex = map.map { id, o in
                     let coords = HexGrid.boundary(id).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-                    return OtherHex(id: id, coords: coords, color: color(o))
+                    return OtherHex(id: id, coords: coords, color: color(o), shielded: o.shielded)
                 }
             } else {
                 otherHex = []
@@ -376,7 +377,7 @@ struct PlayerCard: View {
                     .overlay(Image(systemName: named ? "person.fill" : "eye.slash.fill").foregroundStyle(.white.opacity(0.9)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                    Text(named ? (cell.profiles?.visibility == "open" ? L("Açık profil") : L("Kapalı profil")) : L("Kimliğini gizliyor")).font(.footnote).foregroundStyle(Theme.text2)
+                    Text((named ? (cell.profiles?.visibility == "open" ? L("Açık profil") : L("Kapalı profil")) : L("Kimliğini gizliyor")) + (cell.shielded ? " · " + L("Kalkanlı") : "")).font(.footnote).foregroundStyle(Theme.text2)
                 }
                 Spacer()
             }

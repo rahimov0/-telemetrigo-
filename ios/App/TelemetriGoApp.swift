@@ -47,6 +47,7 @@ final class AppModel: ObservableObject {
     let health = HealthManager()
     let profile = ProfileStore()
     let explore = ExploreStore()
+    let account = AccountStore()
     private var bag = Set<AnyCancellable>()
     @Published var tab = 0   // 0 Özet · 1 Keşif · 2 Profil
     @Published var useGoPro = true

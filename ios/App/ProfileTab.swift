@@ -172,6 +172,7 @@ struct ProfileTab: View {
         ScrollView {
             VStack(spacing: 18) {
                 header
+                AccountCard(account: model.account)
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
                 stats
                 gallery

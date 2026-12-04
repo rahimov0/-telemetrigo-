@@ -1,0 +1,300 @@
+import SwiftUI
+import AuthenticationServices
+import CryptoKit
+import Security
+
+/// Sunucu (Supabase). Yayın anahtarı istemcide durması için tasarlanmış; asıl koruma satır düzeyinde yetkidedir.
+enum Backend {
+    static let url = URL(string: "https://fekpijcowutfvqlgrdpg.supabase.co")!
+    static let key = "sb_publishable_v7prKukTOlfIncs8GWEDHQ_hoZ6cBNa"
+    static let termsURL = URL(string: "https://telemetrigo.rahimov.tr/gizlilik.html")!
+}
+
+/// Sunucudaki profil: yalnızca paylaşılabilen beyaz liste alanları. Boy, kilo, sağlık verisi buraya hiç girmez.
+struct AccountProfile: Codable, Equatable {
+    var id: String
+    var display_name: String
+    var map_label: String        // anonymous | name
+    var visibility: String       // open | closed
+    var color: String            // #RRGGBB
+    var accepted_terms_at: String?
+}
+
+private struct Session: Codable {
+    var accessToken: String
+    var refreshToken: String
+    var expiresAt: Date
+    var userId: String
+}
+
+private enum Keychain {
+    static let service = "tr.rahimov.telemetrigo.account"
+    static func read() -> Data? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+    }
+    static func write(_ d: Data) {
+        delete()
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecValueData as String: d,
+                                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        SecItemAdd(q as CFDictionary, nil)
+    }
+    static func delete() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+    }
+}
+
+@MainActor final class AccountStore: ObservableObject {
+    @Published private(set) var profile: AccountProfile?
+    @Published private(set) var signedIn = false
+    @Published var busy = false
+    @Published var error: String?
+    private var session: Session?
+    private var nonce = ""
+
+    init() {
+        if let d = Keychain.read(), let s = try? JSONDecoder().decode(Session.self, from: d) {
+            session = s; signedIn = true
+            Task { await loadProfile() }
+        }
+    }
+
+    // MARK: Apple ile giriş
+    func prepare(_ req: ASAuthorizationAppleIDRequest) {
+        nonce = Self.randomNonce()
+        req.requestedScopes = [.email]
+        req.nonce = Self.sha256(nonce)
+    }
+    func complete(_ result: Result<ASAuthorization, Error>) {
+        switch result {
+        case .failure(let e):
+            if (e as? ASAuthorizationError)?.code != .canceled { error = L("Apple ile giriş yapılamadı. Tekrar dene.") }
+        case .success(let auth):
+            guard let cred = auth.credential as? ASAuthorizationAppleIDCredential, let tok = cred.identityToken, let jwt = String(data: tok, encoding: .utf8) else {
+                error = L("Apple ile giriş yapılamadı. Tekrar dene."); return
+            }
+            Task { await exchange(jwt) }
+        }
+    }
+    private func exchange(_ idToken: String) async {
+        busy = true; defer { busy = false }
+        do {
+            let r = try await authRequest("token?grant_type=id_token", ["provider": "apple", "id_token": idToken, "nonce": nonce])
+            try store(r)
+            await loadProfile()
+        } catch { self.error = L("Giriş sunucuya ulaşamadı. Bağlantını kontrol et.") }
+    }
+
+    // MARK: Oturum
+    private struct TokenResponse: Decodable {
+        struct U: Decodable { let id: String }
+        let access_token: String, refresh_token: String, expires_in: Double, user: U
+    }
+    private func store(_ data: Data) throws {
+        let r = try JSONDecoder().decode(TokenResponse.self, from: data)
+        let s = Session(accessToken: r.access_token, refreshToken: r.refresh_token, expiresAt: Date().addingTimeInterval(r.expires_in - 30), userId: r.user.id)
+        session = s; signedIn = true
+        if let d = try? JSONEncoder().encode(s) { Keychain.write(d) }
+    }
+    private func validToken() async -> String? {
+        guard let s = session else { return nil }
+        if s.expiresAt > Date() { return s.accessToken }
+        do {
+            let r = try await authRequest("token?grant_type=refresh_token", ["refresh_token": s.refreshToken])
+            try store(r)
+            return session?.accessToken
+        } catch {
+            // Yenileme reddedildiyse oturum geçersiz: çıkış yap. Ağ hatasında oturum korunur.
+            if (error as? URLError) == nil { clear() }
+            return nil
+        }
+    }
+    func signOut() { clear() }
+    private func clear() { session = nil; signedIn = false; profile = nil; Keychain.delete() }
+
+    // MARK: Profil
+    func loadProfile() async {
+        guard let s = session, let tok = await validToken() else { return }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(s.userId)"), URLQueryItem(name: "select", value: "*")]
+        var req = URLRequest(url: c.url!); apply(&req, tok)
+        if let (d, _) = try? await URLSession.shared.data(for: req), let arr = try? JSONDecoder().decode([AccountProfile].self, from: d) { profile = arr.first }
+    }
+    func save(name: String, mapLabel: String, visibility: String, color: String, acceptTerms: Bool) async -> Bool {
+        guard let s = session, let tok = await validToken() else { return false }
+        busy = true; defer { busy = false }
+        var body: [String: Any] = ["id": s.userId, "display_name": name.trimmingCharacters(in: .whitespaces), "map_label": mapLabel, "visibility": visibility, "color": color]
+        if acceptTerms && profile?.accepted_terms_at == nil { body["accepted_terms_at"] = ISO8601DateFormatter().string(from: Date()) }
+        var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/profiles")); req.httpMethod = "POST"; apply(&req, tok)
+        req.setValue("resolution=merge-duplicates,return=representation", forHTTPHeaderField: "Prefer")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300,
+              let arr = try? JSONDecoder().decode([AccountProfile].self, from: d), let p = arr.first else {
+            error = L("Profil kaydedilemedi. Ad 2–24 karakter olmalı."); return false
+        }
+        profile = p; return true
+    }
+    func deleteAccount() async -> Bool {
+        guard let tok = await validToken() else { return false }
+        busy = true; defer { busy = false }
+        var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/delete_account")); req.httpMethod = "POST"; apply(&req, tok)
+        req.httpBody = Data("{}".utf8)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else {
+            error = L("Hesap silinemedi. Bağlantını kontrol edip tekrar dene."); return false
+        }
+        clear(); return true
+    }
+
+    // MARK: Yardımcılar
+    private func apply(_ req: inout URLRequest, _ token: String) {
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+    private func authRequest(_ path: String, _ body: [String: Any]) async throws -> Data {
+        let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
+        var c = URLComponents(url: Backend.url.appendingPathComponent("auth/v1/" + parts[0]), resolvingAgainstBaseURL: false)!
+        if parts.count > 1 { c.query = parts[1] }
+        var req = URLRequest(url: c.url!); req.httpMethod = "POST"
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (d, resp) = try await URLSession.shared.data(for: req)
+        guard (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { throw NSError(domain: "auth", code: (resp as? HTTPURLResponse)?.statusCode ?? 0) }
+        return d
+    }
+    private static func randomNonce() -> String {
+        var b = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, b.count, &b)
+        return b.map { String(format: "%02x", $0) }.joined()
+    }
+    private static func sha256(_ s: String) -> String {
+        SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// MARK: Arayüz
+
+struct AccountCard: View {
+    @ObservedObject var account: AccountStore
+    @State private var show = false
+    var body: some View {
+        Button { show = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: account.signedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus").font(.title3).foregroundStyle(Theme.acc).frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.profile?.display_name ?? L("Hesap")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                    Text(account.signedIn ? (account.profile == nil ? L("Profilini tamamla") : L("Hesabın açık")) : L("Takip ve ortak harita için Apple ile giriş yap"))
+                        .font(.caption).foregroundStyle(Theme.text2).multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
+            }
+            .padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }.buttonStyle(.plain)
+        .sheet(isPresented: $show) { AccountSheet(account: account).modifier(AppearanceScheme()) }
+    }
+}
+
+struct AccountSheet: View {
+    @ObservedObject var account: AccountStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var mapLabel = "anonymous"
+    @State private var visibility = "closed"
+    @State private var color = "#2DD4BF"
+    @State private var terms = false
+    @State private var confirmDelete = false
+    private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !account.signedIn {
+                    Section {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(L("Hesap yalnızca takip etmek, ortak haritada görünmek ve ileride alan oyununa katılmak için gerekir. Hesapsız kullanım aynen sürer.")).font(.subheadline).foregroundStyle(Theme.text2)
+                            SignInWithAppleButton(.continue, onRequest: account.prepare, onCompletion: account.complete)
+                                .signInWithAppleButtonStyle(.white).frame(height: 48).clipShape(RoundedRectangle(cornerRadius: 12))
+                            Text(L("Boy, kilo ve sağlık verilerin hiçbir zaman sunucuya gönderilmez.")).font(.caption).foregroundStyle(Theme.text3)
+                        }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    }
+                } else {
+                    Section {
+                        TextField(L("Görünen ad"), text: $name).textInputAutocapitalization(.words)
+                    } header: { Text(L("Profil")) } footer: { Text(L("2–24 karakter. Gerçek adını yazmak zorunda değilsin.")) }
+                    .listRowBackground(Theme.card)
+
+                    Section {
+                        OptionTiles(selection: $mapLabel, tint: .blue, options: [
+                            TileOption(value: "anonymous", title: L("Anonim"), icon: "eye.slash.fill"),
+                            TileOption(value: "name", title: L("Adım"), icon: "person.fill")])
+                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    } header: { Text(L("Haritada görünüş")) } footer: { Text(L("Ortak haritada alanın anonim ya da adınla görünür.")) }
+
+                    Section {
+                        OptionTiles(selection: $visibility, tint: .green, options: [
+                            TileOption(value: "closed", title: L("Kapalı"), icon: "lock.fill"),
+                            TileOption(value: "open", title: L("Açık"), icon: "globe")])
+                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    } header: { Text(L("Profil")) } footer: { Text(L("Açık: herkes takip edebilir. Kapalı: takip isteğini sen onaylarsın.")) }
+
+                    Section {
+                        HStack(spacing: 14) {
+                            ForEach(palette, id: \.self) { c in
+                                Circle().fill(Color(hex: c)).frame(width: 34, height: 34)
+                                    .overlay(Circle().stroke(Theme.text, lineWidth: color == c ? 3 : 0).padding(-4))
+                                    .onTapGesture { color = c }
+                            }
+                        }.padding(.vertical, 4)
+                    } header: { Text(L("Harita rengi")) }
+                    .listRowBackground(Theme.card)
+
+                    if account.profile?.accepted_terms_at == nil {
+                        Section {
+                            Toggle(isOn: $terms) { Text(L("Kullanım koşullarını ve gizlilik politikasını kabul ediyorum")).font(.subheadline) }
+                            Link(L("Gizlilik politikasını oku"), destination: Backend.termsURL)
+                        }.listRowBackground(Theme.card)
+                    }
+
+                    Section {
+                        Button {
+                            Task { if await account.save(name: name, mapLabel: mapLabel, visibility: visibility, color: color, acceptTerms: terms) { dismiss() } }
+                        } label: { Text(L("Kaydet")).frame(maxWidth: .infinity).font(.headline) }
+                        .disabled(name.trimmingCharacters(in: .whitespaces).count < 2 || (account.profile?.accepted_terms_at == nil && !terms) || account.busy)
+                    }.listRowBackground(Theme.card)
+
+                    Section {
+                        Button(L("Çıkış yap")) { account.signOut(); dismiss() }
+                        Button(L("Hesabı sil"), role: .destructive) { confirmDelete = true }
+                    } footer: { Text(L("Hesabı silmek profilini, takiplerini ve sunucudaki tüm paylaşımlarını kalıcı olarak siler. Cihazındaki aktiviteler silinmez.")) }
+                    .listRowBackground(Theme.card)
+                }
+                if let e = account.error { Section { Text(e).font(.footnote).foregroundStyle(Theme.err) }.listRowBackground(Theme.card) }
+            }
+            .scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(L("Hesap")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Bitti")) { dismiss() } } }
+            .overlay { if account.busy { ProgressView().controlSize(.large) } }
+            .alert(L("Hesap silinsin mi?"), isPresented: $confirmDelete) {
+                Button(L("Sil"), role: .destructive) { Task { if await account.deleteAccount() { dismiss() } } }
+                Button(L("Vazgeç"), role: .cancel) {}
+            } message: { Text(L("Bu işlem geri alınamaz.")) }
+        }
+        .onAppear { fill() }
+        .onChange(of: account.profile) { _, _ in fill() }
+    }
+    private func fill() {
+        guard let p = account.profile else { return }
+        name = p.display_name; mapLabel = p.map_label; visibility = p.visibility; color = p.color
+    }
+}
+
+extension Color {
+    init(hex: String) {
+        let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var v: UInt64 = 0; Scanner(string: h).scanHexInt64(&v)
+        self.init(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
+    }
+}

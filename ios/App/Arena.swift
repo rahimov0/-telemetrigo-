@@ -27,10 +27,14 @@ struct ArenaSheet: View {
                 Picker("", selection: $friendsOnly) { Text(L("Herkes")).tag(false); Text(L("Arkadaşlar")).tag(true) }.pickerStyle(.segmented)
             }
             ScrollView {
-                LazyVStack(spacing: 8) { if tab == 0 { feedRows } else { boardRows } }
+                LazyVStack(spacing: 8) {
+                    if loaded && (stats?.owned ?? 0) == 0 && tab == 0 { howTo.padding(.bottom, 6) }
+                    if tab == 0 { feedRows } else { boardRows }
+                }
             }
         }
-        .padding(16).background(Theme.bg.ignoresSafeArea())
+        .padding(16).padding(.top, 4).background(Theme.bg.ignoresSafeArea())
+        .presentationDragIndicator(.visible)
         .task { await load() }
         .task(id: friendsOnly) { board = await account.leaderboard(friends: friendsOnly) }
         .onDisappear { feedSeen = Date().timeIntervalSince1970 }
@@ -43,21 +47,57 @@ struct ArenaSheet: View {
 
     private var statsCard: some View {
         let s = stats
-        return VStack(spacing: 12) {
-            HStack(spacing: 0) {
-                cell("\(s?.owned ?? 0)", L("alanın"))
-                cell(String(format: "%.2f", Double(s?.owned ?? 0) * 0.0003071), "km²")
-                cell("\(s?.shielded ?? 0)", L("kalkanlı"))
-                cell(s?.rank.map { "#\($0)" } ?? "–", L("sıran"))
+        let owned = s?.owned ?? 0
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(owned.formatted(.number.locale(AppLang.locale))).font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(tint)
+                Text(L("alan")).font(.title3.weight(.semibold)).foregroundStyle(Theme.text2)
+                Spacer()
+                if let r = s?.rank, owned > 0 {
+                    Label("#\(r)", systemImage: "trophy.fill").font(.subheadline.weight(.bold)).foregroundStyle(tint)
+                        .padding(.horizontal, 12).frame(height: 34).background(tint.opacity(0.18), in: Capsule())
+                }
+            }
+            HStack(spacing: 8) {
+                chip("shield.fill", "\(s?.shielded ?? 0)", L("kalkanlı"))
+                chip("scribble.variable", "\(s?.enclosed ?? 0)", L("kuşatılan"))
+                chip("map", String(format: "%.2f", Double(owned) * 0.0003071), "km²")
             }
             if let n = s?.next_shield, let d = Self.parse(n) {
-                Text(LF("Sıradaki kalkan bitişi: %@", d.formatted(.relative(presentation: .named).locale(AppLang.locale)))).font(.footnote).foregroundStyle(Theme.text2)
+                Label(LF("Sıradaki kalkan bitişi: %@", d.formatted(.relative(presentation: .named).locale(AppLang.locale))), systemImage: "clock").font(.footnote).foregroundStyle(Theme.text2)
             }
-            if let e = s?.enclosed, e > 0 { Text(LF("%d hücreyi kuşatarak aldın", e)).font(.footnote).foregroundStyle(Theme.text2) }
-        }.padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [tint.opacity(0.22), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
-    private func cell(_ v: String, _ l: String) -> some View {
-        VStack(spacing: 2) { Text(v).font(.title3.weight(.bold)).foregroundStyle(Theme.text); Text(l).font(.caption).foregroundStyle(Theme.text2) }.frame(maxWidth: .infinity)
+    private var tint: Color { Color(hex: account.profile?.color ?? "#FF6A1A") }
+    private func chip(_ icon: String, _ v: String, _ l: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(tint)
+            Text(v).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
+            Text(l).font(.caption).foregroundStyle(Theme.text2)
+        }.padding(.horizontal, 10).frame(height: 32).background(Theme.card2, in: Capsule())
+    }
+
+    /// Hiç alanı yokken: nasıl oynanır
+    private var howTo: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("Nasıl oynanır")).font(.headline).foregroundStyle(Theme.text)
+            step("figure.walk", L("Yürü ya da koş"), L("Kaydettiğin her aktivitede geçtiğin yerler altıgenlere dönüşür."))
+            step("person.2.fill", L("Herkese açık yap"), L("Kayıt ekranında ya da aktivite detayında \"Herkese açık\"ı seç; alanların haritaya işlenir."))
+            step("shield.fill", L("24 saat kalkan"), L("Aldığın alan 24 saat kimse tarafından alınamaz. Aynı yerden tekrar geçersen kalkan yenilenir."))
+            step("scribble.variable", L("Döngü kapat"), L("Kapalı bir halka yürürsen içinde kalan alan da senin olur."))
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+    private func step(_ icon: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 16, weight: .bold)).foregroundStyle(tint).frame(width: 36, height: 36).background(tint.opacity(0.16), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(text).font(.footnote).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     @ViewBuilder private var feedRows: some View {
@@ -78,7 +118,11 @@ struct ArenaSheet: View {
             }.buttonStyle(.plain)
         }
         if feed.isEmpty && loaded {
-            Text(L("Henüz hareket yok. Bir aktiviteyi \"Herkese açık\" yaptığında kazandığın ve kaybettiğin alanlar burada görünür.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 24)
+            VStack(spacing: 6) {
+                Image(systemName: "bell.slash").font(.title2).foregroundStyle(Theme.text3)
+                Text(L("Henüz hareket yok")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(L("Kazandığın ve kaybettiğin alanlar burada görünür.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+            }.padding(.top, 14)
         }
     }
     private func text(_ it: FeedItem) -> String {
@@ -100,9 +144,19 @@ struct ArenaSheet: View {
                 Spacer()
                 Text("\(r.cells)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
                 Text(L("alan")).font(.caption).foregroundStyle(Theme.text2)
-            }.padding(12).background(r.is_me ? Theme.acc.opacity(0.18) : Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }.padding(12).background(alignment: .leading) {
+                GeometryReader { g in
+                    Color(hex: r.color).opacity(0.14).frame(width: g.size.width * CGFloat(r.cells) / CGFloat(max(board.first?.cells ?? 1, 1)))
+                }.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }.background(r.is_me ? Theme.acc.opacity(0.18) : Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        if board.isEmpty && loaded { Text(L("Sıralama boş.")).font(.footnote).foregroundStyle(Theme.text2).padding(.top, 24) }
+        if (board.isEmpty || board.allSatisfy { $0.cells == 0 }) && loaded {
+            VStack(spacing: 6) {
+                Image(systemName: "trophy").font(.title2).foregroundStyle(Theme.text3)
+                Text(L("Sıralama henüz boş")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(L("İlk alanını alan sıralamaya girer.")).font(.footnote).foregroundStyle(Theme.text2)
+            }.padding(.top, 14)
+        }
     }
 
     static func parse(_ s: String) -> Date? {

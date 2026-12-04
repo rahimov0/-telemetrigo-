@@ -242,17 +242,17 @@ struct ExploreView: View {
                                             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule()).offset(x: 4, y: -4)
                                     }
                                 }
-                        }.accessibilityLabel(L("Alan oyunu"))
+                        }.buttonStyle(.plain).accessibilityLabel(L("Alan oyunu"))
                     }
                     if store.busy { ProgressView().tint(Theme.text).padding(10).background(.ultraThinMaterial, in: Circle()) }
                     Button { if let b = store.bounds { withAnimation { cam = .region(b) } } } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
                             .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                    }.accessibilityLabel(L("Hepsini göster"))
+                    }.buttonStyle(.plain).accessibilityLabel(L("Hepsini göster"))
                     Button { withAnimation { cam = .userLocation(fallback: .automatic) } } label: {
                         Image(systemName: "location.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
                             .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                    }.accessibilityLabel(L("Konumum"))
+                    }.buttonStyle(.plain).accessibilityLabel(L("Konumum"))
                 }.padding(.horizontal, 16).padding(.top, 8)
                 if showAll && zoomHint {
                     Text(L("Başkalarının alanlarını görmek için haritayı yakınlaştır")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text)

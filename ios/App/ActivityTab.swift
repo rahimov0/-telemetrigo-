@@ -221,7 +221,7 @@ struct ActivityTab: View {
                     header
                     periodPicker
                     rangeBar
-                }.padding(.horizontal, 16).padding(.top, 6)
+                }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 2)
                 let count = pageCount
                 TabView(selection: posBinding(count)) {
                     ForEach(0..<count, id: \.self) { i in
@@ -251,7 +251,7 @@ struct ActivityTab: View {
                 if let a { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { path = [a] } }
             }
         }
-        .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health) }
+        .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health).modifier(AppearanceScheme()) }
         .alert(L("Kayıt kaydedilmedi"), isPresented: Binding(get: { act.lastNote != nil }, set: { if !$0 { act.lastNote = nil } })) {
             Button(L("Tamam")) {}
         } message: { Text(act.lastNote ?? "") }
@@ -291,17 +291,18 @@ struct ActivityTab: View {
         let mins = list.reduce(0.0) { $0 + $1.moving } / 60
         let steps = Double(stepsFor(selDay))
         let isToday = Calendar.current.isDateInToday(selDay)
+        _ = isToday
+        let ready = Cal.ready || fromHealth
         return Panel {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text(isToday ? L("Bugün") : L("Özet")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                    Spacer()
-                    Text(selDay.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLang.locale))).font(.subheadline).foregroundStyle(Theme.text2)
-                }
-                HStack(alignment: .top, spacing: 0) {
-                    goal(kcal, goalKcal, Theme.cKcal, "flame.fill", (Cal.ready || fromHealth) ? Fmt.num(kcal) : "—", "kcal")
-                    goal(mins, goalMin, Theme.cElev, "timer", Fmt.num(mins), L("dakika"))
-                    goal(steps, goalSteps, Theme.cSteps, "figure.walk", health.connected ? Int(steps).formatted(.number.locale(AppLang.locale)) : "—", L("adım"))
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 18) {
+                    TripleRing(values: [(kcal, goalKcal, Theme.cKcal), (mins, goalMin, Theme.cElev), (steps, goalSteps, Theme.cSteps)], size: 138)
+                    VStack(alignment: .leading, spacing: 12) {
+                        heroRow(Theme.cKcal, "flame.fill", ready ? Fmt.num(kcal) : "—", "/ \(Fmt.num(goalKcal)) kcal")
+                        heroRow(Theme.cElev, "timer", Fmt.num(mins), "/ \(Fmt.num(goalMin)) " + L("dk"))
+                        heroRow(Theme.cSteps, "figure.walk", health.connected ? Int(steps).formatted(.number.locale(AppLang.locale)) : "—", "/ \(Int(goalSteps).formatted(.number.locale(AppLang.locale)))")
+                    }
+                    Spacer(minLength: 0)
                 }
                 if !Cal.ready && !fromHealth {
                     Button { showSettings = true } label: {
@@ -311,14 +312,15 @@ struct ActivityTab: View {
             }
         }
     }
-    private func goal(_ v: Double, _ g: Double, _ c: Color, _ icon: String, _ text: String, _ unit: String) -> some View {
-        VStack(spacing: 8) {
-            GoalRing(value: v, goal: g, color: c, icon: icon)
-            VStack(spacing: 0) {
-                Text(text).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(c)
-                Text(unit).font(.caption).foregroundStyle(Theme.text2)
+    private func heroRow(_ c: Color, _ icon: String, _ value: String, _ goal: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(c)
+                .frame(width: 28, height: 28).background(c.opacity(0.18), in: Circle())
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value).font(.system(size: 21, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.text)
+                Text(goal).font(.caption).foregroundStyle(Theme.text2).monospacedDigit()
             }
-        }.frame(maxWidth: .infinity)
+        }
     }
 
     // Haftalık özet: günlere dokununca aşağıdaki özet ve liste o güne geçer; oklarla önceki haftalar
@@ -389,7 +391,7 @@ struct ActivityTab: View {
                 Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { period = p } } label: {
                     Text(L(p.rawValue)).font(.subheadline.weight(.semibold))
                         .foregroundStyle(period == p ? Theme.text : Theme.text3)
-                        .frame(maxWidth: .infinity).frame(height: 34).contentShape(Capsule())
+                        .frame(maxWidth: .infinity).frame(height: 32).contentShape(Capsule())
                         .background { if period == p { Capsule().fill(Theme.card2).matchedGeometryEffect(id: "periodPill", in: pickerNS) } }
                 }.buttonStyle(.plain)
             }
@@ -421,9 +423,9 @@ struct ActivityTab: View {
     private var rangeBar: some View {
         let t = rangeTexts, back = curBack, count = pageCount
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(t.0).font(.title2.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
-                if !t.1.isEmpty { Text(t.1).font(.subheadline).foregroundStyle(Theme.text2).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(t.0).font(.title3.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                if !t.1.isEmpty { Text(t.1).font(.footnote).foregroundStyle(Theme.text2).lineLimit(1) }
             }
             .contentTransition(.opacity).animation(.easeInOut(duration: 0.18), value: t.0 + t.1)
             Spacer(minLength: 8)
@@ -434,9 +436,9 @@ struct ActivityTab: View {
                 }.buttonStyle(.plain).transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
             HStack(spacing: 6) {
-                Button { go(back + 1) } label: { Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card, in: Circle()) }
+                Button { go(back + 1) } label: { Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold)).frame(width: 32, height: 32).background(Theme.card, in: Circle()) }
                     .buttonStyle(.plain).opacity(back < count - 1 ? 1 : 0.3).disabled(back >= count - 1)
-                Button { go(back - 1) } label: { Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).frame(width: 36, height: 36).background(Theme.card, in: Circle()) }
+                Button { go(back - 1) } label: { Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).frame(width: 32, height: 32).background(Theme.card, in: Circle()) }
                     .buttonStyle(.plain).opacity(back > 0 ? 1 : 0.3).disabled(back == 0)
             }.foregroundStyle(Theme.text)
         }
@@ -480,6 +482,10 @@ struct ActivityTab: View {
             }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // kayıt düğmesi ve sekme çubuğu için pay
         }
         .scrollIndicators(.hidden)
+        .mask(VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+            Rectangle()
+        })
         .onAppear { if group == .sport { switch period { case .day: prefetchSteps(dayFor(back)); case .week: prefetchSteps(weekSelDay(back)); default: break } } }
     }
 
@@ -608,7 +614,7 @@ struct ActivityTab: View {
                             }
                         }
                     }
-                    .frame(height: 84)
+                    .frame(height: 70)
                     HStack(spacing: 6) {
                         Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(Theme.cKcal)
                         Text(L("Apple Sağlık · bir güne dokun: o günün özeti açılır.")).font(.caption).foregroundStyle(Theme.text3)
@@ -950,7 +956,7 @@ struct ActivityDetail: View {
             }
             .presentationDetents([.height(330), .medium]).presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health) }
+        .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health).modifier(AppearanceScheme()) }
         .fullScreenCover(isPresented: $flyover) { FlyoverView(a: a, points: act.readPoints(a.id)) }
         .confirmationDialog(L("Aktivite silinsin mi? Bu işlem geri alınamaz."), isPresented: $confirmDel, titleVisibility: .visible) {
             Button(L("Sil"), role: .destructive) { act.delete(a); dismiss() }
@@ -1393,24 +1399,33 @@ struct OptionTiles<V: Hashable>: View {
                     UISelectionFeedbackGenerator().selectionChanged()
                     withAnimation(.easeOut(duration: 0.18)) { selection = o.value }
                 } label: {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         ZStack {
-                            Circle().fill(on ? tint.opacity(0.22) : Theme.card2).frame(width: 46, height: 46)
-                            if let e = o.emoji { Text(e).font(.system(size: 24)) }
-                            else if let i = o.icon { Image(systemName: i).font(.system(size: 20, weight: .semibold)).foregroundStyle(on ? tint : Theme.text2) }
+                            Circle().fill(on ? tint.opacity(0.22) : Theme.card2).frame(width: 34, height: 34)
+                            if let e = o.emoji { Text(e).font(.system(size: 18)) }
+                            else if let i = o.icon { Image(systemName: i).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? tint : Theme.text2) }
                         }
-                        Text(o.title).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.text : Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
-                        if let sub = o.subtitle { Text(sub).font(.caption2).foregroundStyle(Theme.text3).lineLimit(1).offset(y: -4) }
+                        Text(o.title).font(.footnote.weight(.semibold)).foregroundStyle(on ? Theme.text : Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+                        if let sub = o.subtitle { Text(sub).font(.caption2).foregroundStyle(Theme.text3).lineLimit(1).offset(y: -3) }
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? tint : Color.clear, lineWidth: 2))
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? tint : Color.clear, lineWidth: 1.5))
                     .overlay(alignment: .topTrailing) {
-                        if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(tint).padding(8) }
+                        if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(tint).padding(6) }
                     }
                 }.buttonStyle(.plain)
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+
+/// Seçilen tema anında uygulanır: açık duran sayfa (sheet) kapanmayı beklemeden değişir
+struct AppearanceScheme: ViewModifier {
+    @AppStorage("appearance") private var appearance = "system"
+    func body(content: Content) -> some View {
+        content.preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
 }

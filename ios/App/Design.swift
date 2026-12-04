@@ -87,6 +87,24 @@ struct GoalRing: View {
     }
 }
 
+/// Üç halka iç içe (Apple Fitness gibi): dıştan içe sırayla verilen değerler. Her biri (değer, hedef, renk)
+struct TripleRing: View {
+    let values: [(Double, Double, Color)]
+    var size: CGFloat = 138
+    var line: CGFloat = 14
+    var body: some View {
+        ZStack {
+            ForEach(Array(values.enumerated()), id: \.offset) { i, v in
+                let d = size - CGFloat(i) * (line * 2 + 4)
+                let f = v.1 > 0 ? min(v.0 / v.1, 1) : 0
+                Circle().stroke(v.2.opacity(0.2), lineWidth: line).frame(width: d, height: d)
+                Circle().trim(from: 0, to: max(f, 0.003)).stroke(v.2, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).frame(width: d, height: d)
+            }
+        }.frame(width: size, height: size)
+    }
+}
+
 /// Üstte hafif renkli ışık veren arka plan
 struct Glow: View {
     @Environment(\.colorScheme) private var scheme

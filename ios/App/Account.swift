@@ -161,11 +161,11 @@ private enum Keychain {
 
     /// Verilen çözünürlük-7 üst hücrelerindeki başkalarının hücreleri (engelliler sunucuda zaten görünmez)
     func fetchOthers(parents: [UInt64]) async -> [OtherCell] {
-        guard let s = session, !parents.isEmpty, let tok = await validToken() else { return [] }
+        guard session != nil, !parents.isEmpty, let tok = await validToken() else { return [] }
         var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/cell_owners"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "select", value: "cell,owner,shield_until,profiles(display_name,map_label,color,visibility)"),
                         URLQueryItem(name: "parent", value: "in.(" + parents.map { String(Int64(bitPattern: $0)) }.joined(separator: ",") + ")"),
-                        URLQueryItem(name: "owner", value: "neq.\(s.userId)"), URLQueryItem(name: "limit", value: "6000")]
+                        URLQueryItem(name: "limit", value: "6000")]
         var req = URLRequest(url: c.url!); apply(&req, tok)
         guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return [] }
         return (try? JSONDecoder().decode([OtherCell].self, from: d)) ?? []
@@ -232,6 +232,8 @@ private enum Keychain {
     func deleteAccount() async -> Bool {
         guard let tok = await validToken() else { return false }
         busy = true; defer { busy = false }
+        // Önce yüklenmiş gönderi dosyaları silinir (hesap silinince dosyalar sahipsiz kalmasın)
+        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) } }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/delete_account")); req.httpMethod = "POST"; apply(&req, tok)
         req.httpBody = Data("{}".utf8)
         guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else {

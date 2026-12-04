@@ -206,7 +206,7 @@ struct ExploreView: View {
             .environment(\.colorScheme, .dark)
             .onMapCameraChange(frequency: .onEnd) { ctx in region = ctx.region; refresh() }
             .onTapGesture { pt in
-                guard showAll, let c = proxy.convert(pt, from: .local), let id = HexGrid.cell(lat: c.latitude, lon: c.longitude), let o = others[id] else { return }
+                guard showAll, let c = proxy.convert(pt, from: .local), let id = HexGrid.cell(lat: c.latitude, lon: c.longitude), let o = others[id], o.user_id != account.userIdValue else { return }
                 selected = o
             }
             }

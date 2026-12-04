@@ -174,9 +174,11 @@ struct PlayerProfileView: View {
                         LazyVGrid(columns: cols, spacing: 2) {
                             ForEach(items, id: \.0.id) { it in
                                 Button { big = it.1 } label: {
-                                    AsyncImage(url: it.1) { ph in
-                                        if let i = ph.image { i.resizable().scaledToFill() } else { Theme.card }
-                                    }.frame(minHeight: 120).aspectRatio(1, contentMode: .fill).clipped()
+                                    Color.clear.aspectRatio(1, contentMode: .fit)
+                                        .overlay(AsyncImage(url: it.1) { ph in
+                                            if let i = ph.image { i.resizable().scaledToFill() } else { Theme.card }
+                                        })
+                                        .clipped().contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                             }
                         }

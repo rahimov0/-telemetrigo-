@@ -578,17 +578,19 @@ struct ActivityTab: View {
                 HStack {
                     Label(L("Adımlar"), systemImage: "figure.walk").font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                     Spacer()
-                    Label(L("Apple Sağlık"), systemImage: "heart.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.cKcal)
+                    if health.connected {
+                        // Adım sayısı üstteki halkada zaten var; burada yalnızca yürünen mesafe ve haftalık görünüm
+                        let d = health.weekDist[Calendar.current.startOfDay(for: selDay)] ?? 0
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text(Fmt.km(d)).font(.title3.weight(.bold)).foregroundStyle(Theme.cDist)
+                            Text(Units.distUnit).font(.footnote.weight(.semibold)).foregroundStyle(Theme.cDist.opacity(0.8))
+                        }
+                    } else {
+                        Label(L("Apple Sağlık"), systemImage: "heart.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.cKcal)
+                    }
                 }
                 if health.connected {
                     let cal = Calendar.current
-                    let isToday = cal.isDateInToday(selDay)
-                    let steps = health.week.first(where: { cal.isDate($0.day, inSameDayAs: selDay) })?.steps ?? 0
-                    let dist = health.weekDist[cal.startOfDay(for: selDay)] ?? 0
-                    HStack(alignment: .top) {
-                        StatCell(label: isToday ? L("Bugün") : selDay.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).locale(AppLang.locale)), value: steps.formatted(.number.locale(AppLang.locale)), unit: L("adım"), tint: Theme.cSteps, big: true)
-                        StatCell(label: L("Yürünen"), value: Fmt.km(dist), unit: Units.distUnit, tint: Theme.cDist, big: true)
-                    }
                     Chart(health.week, id: \.day) { d in
                         BarMark(x: .value(L("Gün"), d.day, unit: .day), y: .value(L("Adım"), max(d.steps, 60)), width: .ratio(0.55))
                             .foregroundStyle(cal.isDate(d.day, inSameDayAs: selDay) ? Theme.cSteps : Theme.cSteps.opacity(0.32)).cornerRadius(5)
@@ -607,7 +609,10 @@ struct ActivityTab: View {
                         }
                     }
                     .frame(height: 84)
-                    Text(L("Bir güne dokun: o günün özeti açılır.")).font(.caption).foregroundStyle(Theme.text3)
+                    HStack(spacing: 6) {
+                        Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(Theme.cKcal)
+                        Text(L("Apple Sağlık · bir güne dokun: o günün özeti açılır.")).font(.caption).foregroundStyle(Theme.text3)
+                    }
                 } else {
                     Text(L("Günlük adımların ve yürüyüşlerin burada görünsün. Bitirdiğin aktiviteler de Sağlık uygulamasına antrenman olarak yazılır.")).font(.subheadline).foregroundStyle(Theme.text2)
                     Button { health.connect() } label: { Label(L("Apple Sağlık'a bağlan"), systemImage: "heart.fill") }.buttonStyle(AccButton(height: 46, color: Theme.cKcal))

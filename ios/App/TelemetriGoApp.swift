@@ -115,16 +115,17 @@ final class AppModel: ObservableObject {
 struct RootView: View {
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         // Özet ve Profil canlı kalır. Yüzen sekme çubuğu içeriğin üstünde durur (alt kenar payı değil): içerik çubuğun arkasına kadar
         // uzanır ve yarı saydam çubuğun içinden görünür. Her ekran son satırlarını çubuğun altında bırakmamak için kendi alt boşluğunu
         // `Theme.tabBarSpace` ile verir. Keşif haritası yalnızca açıkken kurulur (gizliyken harita çalışmasın).
         ZStack {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { if model.tab == 1 { ExploreView(store: model.explore) } }
+            page(1) { if model.tab == 1 { ExploreView(store: model.explore).environment(\.colorScheme, .dark) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile) }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab) }
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab).environment(\.colorScheme, model.tab == 1 ? .dark : scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())

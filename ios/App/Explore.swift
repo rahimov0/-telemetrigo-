@@ -9,6 +9,9 @@ final class ExploreStore: ObservableObject {
     @Published private(set) var cells: [UInt64: CellVisit] = [:]
     @Published private(set) var activityCount = 0
     @Published private(set) var busy = false
+    /// Herkese açık aktivitelerin hücre kümesi değiştikçe artar (sunucu eşitlemesi bunu izler)
+    @Published private(set) var sharedRevision = 0
+    private var sharedIDs = Set<String>()
 
     private var items: [String: [String: CellVisit]] = [:]   // aktivite → hücre (onaltılık) → ziyaret
     private var inFlight = Set<String>()
@@ -28,6 +31,13 @@ final class ExploreStore: ObservableObject {
         rebuild()
     }
 
+    /// Herkese açık aktivitelerde geçilen hücreler (yalnızca bunlar sunucuya gider)
+    var sharedCells: [UInt64] {
+        var s = Set<UInt64>()
+        for id in sharedIDs { for k in (items[id] ?? [:]).keys { if let u = UInt64(k, radix: 16) { s.insert(u) } } }
+        return Array(s)
+    }
+
     // MARK: İstatistikler
     var cellCount: Int { cells.count }
     var areaKm2: Double { ExploreEngine.areaKm2(cellCount: cells.count) }
@@ -41,6 +51,8 @@ final class ExploreStore: ObservableObject {
     func sync(_ acts: [Activity], read: @escaping @Sendable (String) -> [TrackPoint]) {
         let wanted = acts.filter { $0.end != nil && ExploreRules.eligible($0.type.kind) && $0.shareMode.countsForExplore }
         let ids = Set(wanted.map(\.id))
+        let newShared = Set(wanted.filter { $0.shareMode == .shared }.map(\.id))
+        if newShared != sharedIDs { sharedIDs = newShared; sharedRevision += 1 }
         var changed = false
         for k in Array(items.keys) where !ids.contains(k) { items[k] = nil; changed = true }
         activityCount = wanted.count
@@ -63,6 +75,7 @@ final class ExploreStore: ObservableObject {
 
     private func apply(_ done: [(String, [String: CellVisit])]) {
         for (id, c) in done { items[id] = c; inFlight.remove(id) }
+        sharedRevision += 1
         busy = !inFlight.isEmpty
         rebuild(); save()
     }

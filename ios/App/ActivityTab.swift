@@ -701,6 +701,7 @@ struct ActivityCard: View {
 // MARK: Tam ekran kayıt
 
 struct RecordScreen: View {
+    @AppStorage("canShare") private var canShare = false
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
@@ -828,12 +829,13 @@ struct RecordScreen: View {
                         Spacer()
                         Menu {
                             Picker(L("Keşif haritası"), selection: $act.nextShare) {
+                                if canShare { Text(L("Herkese açık")).tag(ShareMode.shared) }
                                 Text(L("Sadece ben")).tag(ShareMode.personal)
                                 Text(L("Kapalı")).tag(ShareMode.off)
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Text(act.nextShare == .off ? L("Kapalı") : L("Sadece ben"))
+                                Text(act.nextShare == .off ? L("Kapalı") : act.nextShare == .shared ? L("Herkese açık") : L("Sadece ben"))
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
                             }.foregroundStyle(act.nextShare == .off ? Theme.text2 : Theme.acc)
                         }
@@ -910,6 +912,7 @@ struct RecordScreen: View {
 struct Split: Identifiable { let id: Int; let len: Double; let time: Double; let ele: Double? }
 
 struct ActivityDetail: View {
+    @AppStorage("canShare") private var canShare = false
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
@@ -977,7 +980,8 @@ struct ActivityDetail: View {
                 Menu {
                     ShareLink(item: act.gpxURL(a)) { Label(L("GPX paylaş"), systemImage: "square.and.arrow.up") }
                     if ExploreRules.eligible(a.type.kind) {
-                        Picker(L("Keşif haritası"), selection: Binding(get: { a.shareMode == .off ? ShareMode.off : ShareMode.personal }, set: { act.setShare(a.id, to: $0) })) {
+                        Picker(L("Keşif haritası"), selection: Binding(get: { a.shareMode }, set: { act.setShare(a.id, to: $0) })) {
+                            if canShare || a.shareMode == .shared { Label(L("Herkese açık"), systemImage: "globe").tag(ShareMode.shared) }
                             Label(L("Sadece ben"), systemImage: "map").tag(ShareMode.personal)
                             Label(L("Kapalı"), systemImage: "eye.slash").tag(ShareMode.off)
                         }

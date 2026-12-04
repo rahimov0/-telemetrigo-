@@ -1,4 +1,5 @@
 import SwiftUI
+import KrovaCore
 import AuthenticationServices
 import CryptoKit
 import Security
@@ -47,11 +48,14 @@ private enum Keychain {
 }
 
 @MainActor final class AccountStore: ObservableObject {
-    @Published private(set) var profile: AccountProfile?
+    @Published private(set) var profile: AccountProfile? { didSet { UserDefaults.standard.set(canShare, forKey: "canShare") } }
     @Published private(set) var signedIn = false
     @Published var busy = false
     @Published var error: String?
     private var session: AuthSession?
+    private var lastSig = 0
+    /// Herkese açık paylaşım için hesap açık ve koşullar kabul edilmiş olmalı
+    var canShare: Bool { signedIn && profile?.accepted_terms_at != nil }
     private var nonce = ""
 
     init() {
@@ -111,8 +115,21 @@ private enum Keychain {
             return nil
         }
     }
+    /// Herkese açık aktivitelerin hücre kümesini sunucuyla eşitler (sunucu fazlalıkları siler). Boş küme tüm paylaşımı geri alır.
+    func syncShared(_ cells: [UInt64], force: Bool = false) async {
+        guard canShare, let s = session else { return }
+        var h = Hasher(); h.combine(s.userId); for c in cells.sorted() { h.combine(c) }
+        let sig = h.finalize()
+        if !force && sig == lastSig { return }
+        guard let tok = await validToken() else { return }
+        var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/sync_my_cells")); req.httpMethod = "POST"; apply(&req, tok)
+        let ids = cells.map { Int64(bitPattern: $0) }
+        let parents = cells.map { Int64(bitPattern: HexGrid.parent($0, resolution: 7) ?? 0) }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_cells": ids, "p_parents": parents])
+        if let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 { lastSig = sig }
+    }
     func signOut() { clear() }
-    private func clear() { session = nil; signedIn = false; profile = nil; Keychain.delete() }
+    private func clear() { session = nil; signedIn = false; profile = nil; lastSig = 0; Keychain.delete() }
 
     // MARK: Profil
     func loadProfile() async {

@@ -72,6 +72,14 @@ final class AppModel: ObservableObject {
         activity.$activities.receive(on: DispatchQueue.main).sink { [weak self] acts in
             self?.explore.sync(acts, read: { id in rec.readPoints(id) })
         }.store(in: &bag)
+        // Herkese açık hücreler değişince ya da hesap hazır olunca sunucuyla eşitle
+        Publishers.CombineLatest(explore.$sharedRevision, account.$profile)
+            .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
+            .sink { [weak self] _, _ in
+                guard let self else { return }
+                let cells = self.explore.sharedCells
+                Task { await self.account.syncShared(cells) }
+            }.store(in: &bag)
     }
 
     var recording: Bool { rec.current != nil }

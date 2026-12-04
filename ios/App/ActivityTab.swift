@@ -712,11 +712,27 @@ struct RecordScreen: View {
     @State private var confirmEnd = false
     @State private var showGoPro = false
     @AppStorage("keepAwake") private var keepAwake = false
+    @StateObject private var layer = RecordLayerModel()
+    @State private var region: MKCoordinateRegion?
+    @State private var collapsed = false
+
+    /// Haritanın arkasında gösterilecek Keşif katmanı: seçilen paylaşım moduna göre
+    private var layerMode: ShareMode {
+        guard ExploreRules.eligible(act.type.kind) else { return .off }
+        return act.state == .idle ? act.nextShare : (act.current?.shareMode ?? act.nextShare)
+    }
+    private func updateLayer() { layer.update(region: region, mode: layerMode, store: model.explore, account: model.account) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Map(position: $cam) {
                 UserAnnotation()
+                ForEach(layer.hexes) { h in
+                    MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.strong ? 0.5 : 0.34)).stroke(h.color.opacity(0.75), lineWidth: 0.7)
+                }
+                ForEach(layer.dots) { d in
+                    Annotation("", coordinate: d.coord, anchor: .center) { Circle().fill(d.color.opacity(0.85)).frame(width: 7, height: 7) }
+                }
                 if act.route.count > 1 {
                     MapPolyline(coordinates: act.route).stroke(.black.opacity(0.5), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
                     MapPolyline(coordinates: act.route).stroke(act.type.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
@@ -724,6 +740,7 @@ struct RecordScreen: View {
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .environment(\.colorScheme, .dark)
+            .onMapCameraChange(frequency: .onEnd) { ctx in region = ctx.region; updateLayer() }
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -736,6 +753,11 @@ struct RecordScreen: View {
                         Spacer()
                         signal
                     }.padding(.horizontal, 16).padding(.top, 8)
+                    if layerMode != .off {
+                        Text(layerMode == .shared ? L("Herkesin alanları gösteriliyor") : L("Keşfettiğin yerler gösteriliyor"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.text2)
+                            .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.bg.opacity(0.8), in: Capsule()).padding(.top, 8)
+                    }
                 } else if act.autoPaused && act.autoPause && act.state == .running {
                     badge(L("Otomatik duraklatıldı"), Theme.mid)
                 } else if act.state == .paused {
@@ -746,7 +768,9 @@ struct RecordScreen: View {
             }
         }
         .background(Theme.bg)
-        .onAppear { act.preview() }
+        .onAppear { act.preview(); updateLayer() }
+        .onChange(of: layerMode) { _, _ in updateLayer() }
+        .onChange(of: act.type) { _, _ in updateLayer() }
         .onDisappear { act.stopPreview(); UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: act.state) { _, st in UIApplication.shared.isIdleTimerDisabled = keepAwake && st != .idle }
         .onChange(of: model.closeRecordFlow) { _, _ in showGoPro = false }
@@ -782,11 +806,52 @@ struct RecordScreen: View {
 
     @ViewBuilder private var panel: some View {
         VStack(spacing: 16) {
-            if act.state == .idle { idlePanel } else { livePanel }
+            // Tutamaç: aşağı kaydır ya da dokun → panel küçülür, harita tam görünür; yukarı kaydır → açılır
+            Capsule().fill(Theme.text3.opacity(0.7)).frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity, minHeight: 26).contentShape(Rectangle()).padding(.top, -12).padding(.bottom, -10)
+                .onTapGesture { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { collapsed.toggle() } }
+                .gesture(DragGesture(minimumDistance: 8).onEnded { v in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        if v.translation.height > 24 { collapsed = true } else if v.translation.height < -24 { collapsed = false }
+                    }
+                })
+                .accessibilityLabel(collapsed ? L("Paneli büyüt") : L("Paneli küçült"))
+            if collapsed { compactPanel } else if act.state == .idle { idlePanel } else { livePanel }
         }
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 16)
         .frame(maxWidth: .infinity)
         .background(Theme.bg.opacity(0.96).clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28)).ignoresSafeArea(edges: .bottom))
+    }
+
+    /// Küçültülmüş panel: harita neredeyse tam ekran; yalnızca temel bilgi ve ana düğme
+    @ViewBuilder private var compactPanel: some View {
+        if act.state == .idle {
+            HStack(spacing: 12) {
+                Image(systemName: act.type.icon).font(.system(size: 18, weight: .bold)).foregroundStyle(act.type.color)
+                    .frame(width: 44, height: 44).background(act.type.color.opacity(0.16), in: Circle())
+                Text(act.type.name).font(.headline).foregroundStyle(Theme.text)
+                Spacer()
+                Button { act.start() } label: {
+                    Text(L("BAŞLA")).font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(Theme.onAcc)
+                        .padding(.horizontal, 28).frame(height: 48).background(act.type.color, in: Capsule())
+                }.buttonStyle(.plain)
+            }
+        } else {
+            let a = act.current
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Fmt.dur(act.moving)).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.cTime)
+                    Text("\(Fmt.km(a?.distance ?? 0)) \(Units.distUnit)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.cDist)
+                }
+                Spacer()
+                if act.state == .running {
+                    Button { act.pause() } label: { circle("pause.fill", fg: Theme.onAcc, bg: act.type.color, size: 56) }.buttonStyle(.plain)
+                } else {
+                    Button { confirmEnd = true } label: { circle("stop.fill", fg: Theme.text, bg: Theme.card2, size: 48) }.buttonStyle(.plain)
+                    Button { act.resume() } label: { circle("play.fill", fg: Theme.onAcc, bg: act.type.color, size: 56) }.buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private func typeChip(_ t: ActType) -> some View {

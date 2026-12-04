@@ -176,7 +176,7 @@ struct ProfileTab: View {
                 stats
                 gallery
             }
-            .padding(.horizontal, 16).padding(.top, 24)
+            .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 24 + Theme.tabBarSpace)
         }
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $open) { p in

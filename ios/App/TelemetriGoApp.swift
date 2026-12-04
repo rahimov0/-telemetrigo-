@@ -48,11 +48,12 @@ final class AppModel: ObservableObject {
     let profile = ProfileStore()
     let explore = ExploreStore()
     private var bag = Set<AnyCancellable>()
-    @Published var tab = 0   // 0 Özet · 1 Stüdyo · 2 Profil
+    @Published var tab = 0   // 0 Özet · 1 Keşif · 2 Profil
     @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?
     @Published var busy = false
-    @Published var videoRoute: VideoRoute?   // video editörü (Stüdyo ve Özet'ten)
+    @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
+    @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
 
     /// Video editörünü aç. `lead` verilirse o aktivitenin verisi videoya hazır bağlanır.
     func openVideo(mode: String, lead: Activity?) { videoRoute = VideoRoute(mode: mode, lead: lead) }
@@ -103,8 +104,11 @@ final class AppModel: ObservableObject {
 
     func useInVideo(_ s: Session) {
         pendingGpx = (s.gpxName, rec.gpxText(s))
-        tab = 1
-        if videoRoute == nil { openVideo(mode: "live", lead: nil) }
+        closeRecordFlow += 1   // açık kayıt ekranları kapanır, sonra video editörü açılır (iki ekran aynı anda sunulamaz)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            guard let self, self.videoRoute == nil else { return }
+            self.openVideo(mode: "live", lead: nil)
+        }
     }
 }
 
@@ -112,14 +116,15 @@ struct RootView: View {
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
     var body: some View {
-        // Üç sekme de canlı kalır (video durumu kaybolmaz). Yüzen sekme çubuğu alt kenar payı olarak durur: içerik çubuğun arkasına
-        // kadar uzanır ve kayarken yarı saydam çubuğun içinden görünür; son satırlar çubuğun altında kalmaz.
+        // Özet ve Profil canlı kalır. Yüzen sekme çubuğu içeriğin üstünde durur (alt kenar payı değil): içerik çubuğun arkasına kadar
+        // uzanır ve yarı saydam çubuğun içinden görünür. Her ekran son satırlarını çubuğun altında bırakmamak için kendi alt boşluğunu
+        // `Theme.tabBarSpace` ile verir. Keşif haritası yalnızca açıkken kurulur (gizliyken harita çalışmasın).
         ZStack {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { StudioTab(act: model.activity) }
+            page(1) { if model.tab == 1 { ExploreView(store: model.explore) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { FloatingTabBar(selection: $model.tab) }
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab) }
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())
@@ -135,7 +140,7 @@ struct RootView: View {
 struct FloatingTabBar: View {
     @Binding var selection: Int
     @AppStorage("lang") private var langPref = "auto"
-    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Stüdyo"), "play.rectangle.fill"), (L("Profil"), "person.crop.circle.fill")] }
+    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Keşif"), "map.fill"), (L("Profil"), "person.crop.circle.fill")] }
     var body: some View {
         HStack(spacing: 4) {
             ForEach(items.indices, id: \.self) { i in

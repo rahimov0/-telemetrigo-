@@ -109,7 +109,6 @@ struct ActivityTab: View {
     @State private var path: [Activity] = []
     @State private var showRecord = false
     @State private var showSettings = false
-    @State private var showExplore = false
     @AppStorage("showSteps") private var showSteps = true
     @AppStorage("goalKcal") private var goalKcal = 300.0
     @AppStorage("goalMin") private var goalMin = 30.0
@@ -249,11 +248,11 @@ struct ActivityTab: View {
             }
         }
         .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health) }
-        .fullScreenCover(isPresented: $showExplore) { ExploreView(store: model.explore) }
         .alert(L("Kayıt kaydedilmedi"), isPresented: Binding(get: { act.lastNote != nil }, set: { if !$0 { act.lastNote = nil } })) {
             Button(L("Tamam")) {}
         } message: { Text(act.lastNote ?? "") }
         .onChange(of: act.autoEnded) { _, _ in showRecord = false }
+        .onChange(of: model.closeRecordFlow) { _, _ in showRecord = false }
         .onAppear { health.refresh(); health.loadWeek(containing: selDay, force: true); loadDaySteps(); if act.state != .idle { showRecord = true } }
         .onChange(of: selDay) { _, d in
             loadDaySteps()
@@ -445,7 +444,6 @@ struct ActivityTab: View {
                     let d = dayFor(back)
                     if group == .sport { todayCard(d) }
                     goalsCard(back)
-                    if group == .sport { ExploreCard(store: model.explore) { showExplore = true } }
                     if group == .sport && HealthManager.available && showSteps { stepsCard(d) }
                     dayActivities(d)
                 case .week:
@@ -458,11 +456,9 @@ struct ActivityTab: View {
                 case .month:
                     monthCard(back)
                     goalsCard(back)
-                    if group == .sport { ExploreCard(store: model.explore) { showExplore = true } }
                 case .year:
                     yearCard(back)
                     goalsCard(back)
-                    if group == .sport { ExploreCard(store: model.explore) { showExplore = true } }
                 }
                 if act.activities.isEmpty {
                     Panel {
@@ -649,11 +645,13 @@ struct ActivityCard: View {
 struct RecordScreen: View {
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
+    @EnvironmentObject var model: AppModel
     @ObservedObject var act: ActivityRecorder
     @ObservedObject var health: HealthManager
     let done: (Activity?) -> Void
     @State private var cam: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var confirmEnd = false
+    @State private var showGoPro = false
     @AppStorage("keepAwake") private var keepAwake = false
 
     var body: some View {
@@ -692,6 +690,8 @@ struct RecordScreen: View {
         .onAppear { act.preview() }
         .onDisappear { act.stopPreview(); UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: act.state) { _, st in UIApplication.shared.isIdleTimerDisabled = keepAwake && st != .idle }
+        .onChange(of: model.closeRecordFlow) { _, _ in showGoPro = false }
+        .sheet(isPresented: $showGoPro) { RecordView().environmentObject(model) }
         .confirmationDialog(L("Aktivite bitirilsin mi?"), isPresented: $confirmEnd, titleVisibility: .visible) {
             Button(L("Bitir ve kaydet")) {
                 if let a = act.finish() { health.save(a, points: act.readPoints(a.id)); done(a) } else { done(nil) }
@@ -784,6 +784,20 @@ struct RecordScreen: View {
             }
             .tint(act.type.color).foregroundStyle(Theme.text).font(.subheadline)
             .padding(.horizontal, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if act.type.kind.group == .drive {
+                // İsteğe bağlı: GoPro ile birlikte kayıt (kamera bağlanır, GPS ile birlikte başlar; sonra videoya eklenir)
+                Button { showGoPro = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "gauge.with.dots.needle.67percent").font(.title3).foregroundStyle(act.type.color).frame(width: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("GoPro ile başlat")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                            Text(L("Kamerayı bağla, GPS ile birlikte kaydet; sonra videoya göstergeleri ekle")).font(.caption).foregroundStyle(Theme.text2).multilineTextAlignment(.leading)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
+                    }.padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }.buttonStyle(.plain)
+            }
         }
     }
 
@@ -895,7 +909,7 @@ struct ActivityDetail: View {
                     }
                     if !splits.isEmpty { splitsPanel }
                 }.padding(.horizontal, 16)
-            }.padding(.bottom, 24)
+            }.padding(.bottom, 24 + Theme.tabBarSpace)
         }
         .background(Glow(color: a.type.color))
         .navigationBarTitleDisplayMode(.inline)
@@ -1099,7 +1113,7 @@ struct PhotoEditorSheet: View {
             ActivityWeb(gpx: gpx, name: name, type: type, steps: steps, kcal: kcal, restore: restore, toVideo: { g, n in
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    if let l = lead { model.openVideo(mode: "live", lead: l) } else { model.pendingGpx = (n, g); model.tab = 1; model.openVideo(mode: "live", lead: nil) }
+                    if let l = lead { model.openVideo(mode: "live", lead: l) } else { model.pendingGpx = (n, g); model.openVideo(mode: "live", lead: nil) }
                 }
             }, onImage: { _ in }, onProfile: { d, ext, st, ph in
                 shareData = (d, ext); editState = st; editPhoto = ph; caption = replacing?.caption ?? ""; askCaption = true
@@ -1239,7 +1253,7 @@ struct ActivitySettings: View {
             List {
                 Section {
                     Picker(L("Tema"), selection: $appearance) { Text(L("Sistem")).tag("system"); Text(L("Koyu")).tag("dark"); Text(L("Açık")).tag("light") }.pickerStyle(.segmented)
-                } header: { head(L("Görünüm")) } footer: { foot(L("Stüdyo (video) ekranı şimdilik her zaman koyu kalır.")) }
+                } header: { head(L("Görünüm")) } footer: { foot(L("Video ekranı şimdilik her zaman koyu kalır.")) }
                 .listRowBackground(Theme.card)
 
                 Section {

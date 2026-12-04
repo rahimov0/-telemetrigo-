@@ -544,7 +544,7 @@ function resetResult() {
 $('again').onclick = () => fileEl.click();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.conv) keepAwake(true); });
 
-if (isApp) { document.documentElement.classList.add('inapp'); $('recCard').remove(); document.querySelector('#gpsRecLink')?.remove(); document.querySelector('footer')?.remove(); }
+if (isApp) { $('dl').style.display = 'none'; $('share').textContent = 'Dışa paylaş'; document.documentElement.classList.add('inapp'); $('recCard').remove(); document.querySelector('#gpsRecLink')?.remove(); document.querySelector('footer')?.remove(); }
 // ---- açı kalibrasyonu: motorun dik durduğu an ----
 $('calBtn').onclick = () => {
   if (!state.tel?.raw) return;

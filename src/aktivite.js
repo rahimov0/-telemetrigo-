@@ -464,8 +464,9 @@ function buildDock() {
   const show = n => { Object.entries(parts).forEach(([k, w]) => { w.hidden = k !== n; }); [...tabs.children].forEach(b => b.classList.toggle('on', b.textContent === n)); pane.scrollTop = 0; };
   groups.forEach(([n]) => tabs.append(tabButton(n, () => show(n))));
   const prof = $('expProfile'); prof.className = 'btn primary'; prof.textContent = 'Profilde paylaş'; prof.style.cssText = '';
-  $('exp').className = 'btn'; $('exp').textContent = 'Paylaş'; $('expDl').className = 'btn'; $('expDl').textContent = 'İndir';
-  act.append(prof, $('exp'), $('expDl'));
+  // Uygulamada tek dışa aktarma düğmesi: sistem paylaşım menüsü (içinde "Görüntüyü Kaydet" de var); ikinci "İndir" düğmesi aynı işi gördüğü için yok
+  $('exp').className = 'btn'; $('exp').textContent = 'Dışa paylaş'; $('expDl').style.display = 'none';
+  act.append(prof, $('exp'));
   root.replaceChildren(stage, dock, back); dock.append(pane, tabs, act, info);
   info.className = 'dk-info'; show('Şablon');
 }

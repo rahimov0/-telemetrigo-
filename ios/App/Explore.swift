@@ -138,7 +138,6 @@ private struct DotItem: Identifiable {
 struct ExploreView: View {
     @AppStorage("lang") private var langPref = "auto"
     @ObservedObject var store: ExploreStore
-    @Environment(\.dismiss) private var dismiss
     @State private var cam: MapCameraPosition = .automatic
     @State private var region: MKCoordinateRegion?
     @State private var items: [HexItem] = []
@@ -170,10 +169,6 @@ struct ExploreView: View {
 
             VStack(spacing: 12) {
                 HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                            .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                    }.accessibilityLabel(L("Kapat"))
                     Spacer()
                     if store.busy { ProgressView().tint(Theme.text).padding(10).background(.ultraThinMaterial, in: Circle()) }
                     Button { if let b = store.bounds { withAnimation { cam = .region(b) } } } label: {
@@ -213,7 +208,7 @@ struct ExploreView: View {
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 12).padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.bottom, 8 + Theme.tabBarSpace)
     }
 
     /// Altıgenler her zaman aynı gerçek boyutta (≈ 43 m) çizilir; yalnızca yakından bakınca görünürler.
@@ -254,30 +249,5 @@ struct ExploreView: View {
             guard let c = store.center(id) else { return nil }
             return DotItem(id: id, coord: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon), fresh: now - agg.last < 7 * 86_400)
         }
-    }
-}
-
-/// Özet'te Keşif özet kartı
-struct ExploreCard: View {
-    @ObservedObject var store: ExploreStore
-    let open: () -> Void
-    private let tint = Color(red: 0.18, green: 0.78, blue: 0.72)
-    var body: some View {
-        Button(action: open) {
-            Panel {
-                HStack(spacing: 12) {
-                    Image(systemName: "map.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(tint)
-                        .frame(width: 42, height: 42).background(tint.opacity(0.16), in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Keşif")).font(.headline).foregroundStyle(Theme.text)
-                        Text(store.cellCount == 0 ? L("Yürüdüğün yerler haritada açılır")
-                             : LF("%@ keşfedildi · bu hafta +%d", "\(Fmt.num(Units.imperial ? store.areaKm2 * 0.386102 : store.areaKm2, store.areaKm2 < 10 ? 2 : 1)) \(Units.imperial ? "mi²" : "km²")", store.newThisWeek))
-                            .font(.subheadline).foregroundStyle(Theme.text2)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
-                }
-            }
-        }.buttonStyle(.plain)
     }
 }

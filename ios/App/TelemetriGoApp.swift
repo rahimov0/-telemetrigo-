@@ -73,7 +73,8 @@ final class AppModel: ObservableObject {
             self?.explore.sync(acts, read: { id in rec.readPoints(id) })
         }.store(in: &bag)
         // Herkese açık hücreler değişince ya da hesap hazır olunca sunucuyla eşitle
-        Publishers.CombineLatest(explore.$sharedRevision, account.$profile)
+        let profilePub = MainActor.assumeIsolated { account.$profile }
+        Publishers.CombineLatest(explore.$sharedRevision, profilePub)
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
             .sink { [weak self] _, _ in
                 guard let self else { return }

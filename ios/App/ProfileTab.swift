@@ -13,6 +13,7 @@ struct ProfilePost: Codable, Identifiable, Hashable {
     var pinned: Bool = false  // profilin en üstüne sabitlenmiş
     var activityId: String? = nil   // hangi aktiviteden üretildi (editörde yeniden açmak için)
     var remoteId: String? = nil     // sunucudaki kimlik; doluysa başkaları (profil gizliliğine göre) görebilir
+    var hidden: Bool = false        // kilitli: yalnızca sen görürsün (kilit sekmesi). Eski gönderiler kilitli başlar.
 
     init(id: String, file: String, date: Date, title: String, type: String, caption: String = "", pinned: Bool = false, activityId: String? = nil) {
         self.id = id; self.file = file; self.date = date; self.title = title; self.type = type
@@ -27,6 +28,7 @@ struct ProfilePost: Codable, Identifiable, Hashable {
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         activityId = try c.decodeIfPresent(String.self, forKey: .activityId)
         remoteId = try c.decodeIfPresent(String.self, forKey: .remoteId)
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? true
     }
 }
 
@@ -119,6 +121,10 @@ final class ProfileStore: ObservableObject {
         posts[i].pinned.toggle(); save(); return true
     }
 
+    func setHidden(_ p: ProfilePost, _ hidden: Bool) {
+        guard let i = posts.firstIndex(where: { $0.id == p.id }), posts[i].hidden != hidden else { return }
+        posts[i].hidden = hidden; save()
+    }
     func setRemote(_ p: ProfilePost, _ id: String?) {
         guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
         posts[i].remoteId = id; save()
@@ -166,6 +172,7 @@ struct ProfileTab: View {
     @State private var editing: ProfilePost?
     @EnvironmentObject var model: AppModel
     @State private var showSearch = false
+    @State private var lockTab = false
     @State private var showAccount = false
     @State private var listKind: ListKind?
     @State private var sum: PlayerSummary?
@@ -177,7 +184,8 @@ struct ProfileTab: View {
         return (ActType(rawValue: t)?.kind.group == .drive) == (filter == "drive")
     }
     private var shownActs: [Activity] { act.activities.filter { inFilter($0.type.rawValue) } }
-    private var shownPosts: [ProfilePost] { store.ordered.filter { inFilter($0.type) } }
+    private var shownPosts: [ProfilePost] { store.ordered.filter { inFilter($0.type) && $0.hidden == lockTab } }
+    private var publicCount: Int { store.posts.filter { !$0.hidden }.count }
     private var totalKm: Double { shownActs.reduce(0) { $0 + $1.distance } / Units.distDiv }
     private let cols = [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)]
 
@@ -188,6 +196,7 @@ struct ProfileTab: View {
                 header
                 actions
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
+                galleryTabs
                 gallery
             }
             .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 24 + Theme.tabBarSpace)
@@ -268,7 +277,7 @@ struct ProfileTab: View {
                     }
                 }.accessibilityLabel(L("Profil fotoğrafını değiştir"))
                 HStack(spacing: 0) {
-                    statColumn(Fmt.num(Double(shownPosts.count)), L("gönderi"), nil)
+                    statColumn("\(publicCount)", L("gönderi"), nil)
                     statColumn(signedProfile ? "\(sum?.followers ?? 0)" : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
                     statColumn(signedProfile ? "\(sum?.following ?? 0)" : "–", L("takip")) { if signedProfile { listKind = .following } }
                 }
@@ -322,18 +331,34 @@ struct ProfileTab: View {
         }.frame(maxWidth: .infinity)
     }
 
+    /// TikTok mantığı: ızgara sekmesi herkesin gördüğü gönderiler, kilit sekmesi yalnızca senin gördüklerin
+    private var galleryTabs: some View {
+        HStack(spacing: 0) {
+            ForEach([false, true], id: \.self) { lock in
+                Button { withAnimation(.easeOut(duration: 0.15)) { lockTab = lock } } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: lock ? "lock" : "square.grid.3x3").font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(lockTab == lock ? Theme.text : Theme.text3)
+                        Rectangle().fill(lockTab == lock ? Theme.text : Color.clear).frame(height: 2)
+                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(lock ? L("Kilitli gönderiler") : L("Gönderiler"))
+            }
+        }
+    }
+
     @ViewBuilder private var gallery: some View {
         if shownPosts.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 34)).foregroundStyle(Theme.text3)
-                Text(store.posts.isEmpty ? L("Henüz paylaşım yok") : L("Bu türde paylaşım yok")).font(.headline).foregroundStyle(Theme.text)
-                Text(store.posts.isEmpty ? L("Bir aktiviteyi fotoğrafa ekleyip Paylaş'a bastığında görsel burada birikir.") : L("Üstteki seçimi \"Hepsi\" yaparak tüm paylaşımlarını görebilirsin."))
+                Image(systemName: lockTab ? "lock" : "photo.on.rectangle.angled").font(.system(size: 34)).foregroundStyle(Theme.text3)
+                Text(lockTab ? L("Kilitli gönderi yok") : (store.posts.isEmpty ? L("Henüz paylaşım yok") : L("Bu türde paylaşım yok"))).font(.headline).foregroundStyle(Theme.text)
+                Text(lockTab ? L("Kilitlediğin gönderileri yalnızca sen görürsün. Bir gönderiyi açıp kilidi açarsan profilinde herkese görünür.")
+                             : (store.posts.isEmpty ? L("Bir aktiviteyi fotoğrafa ekleyip \"Profilde paylaş\"a bastığında görsel burada birikir ve takipçilerin görür.") : L("Üstteki seçimi \"Hepsi\" yaparak tüm paylaşımlarını görebilirsin.")))
                     .font(.subheadline).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
             }.padding(.vertical, 40).padding(.horizontal, 20)
         } else {
             LazyVGrid(columns: cols, spacing: 2) {
                 ForEach(shownPosts) { p in
-                    Button { open = p } label: { PostThumb(url: store.url(for: p)) }.buttonStyle(.plain)
+                    Button { open = p } label: { PostThumb(url: store.url(for: p), locked: lockTab) }.buttonStyle(.plain)
                         .overlay(alignment: .topTrailing) {
                             if p.pinned { Image(systemName: "pin.fill").font(.caption.weight(.bold)).foregroundStyle(.white).padding(6)
                                 .background(.black.opacity(0.45), in: Circle()).padding(6) }
@@ -346,6 +371,7 @@ struct ProfileTab: View {
 
 struct PostThumb: View {
     let url: URL
+    var locked = false
     @State private var img: UIImage?
     var body: some View {
         Color(Theme.card).aspectRatio(3.0 / 4.0, contentMode: .fit)
@@ -358,6 +384,13 @@ struct PostThumb: View {
                     }
                 }
             }
+            .overlay { if locked { Color.black.opacity(0.28) } }
+            .overlay(alignment: .bottomLeading) {
+                if locked {
+                    Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 24, height: 24).background(.black.opacity(0.55), in: Circle()).padding(6)
+                }
+            }
             .clipped()
             .task(id: url) { img = await Task.detached { ProfileStore.thumbnail(url, maxPixel: 500) }.value }
     }
@@ -367,8 +400,6 @@ struct PostDetail: View {
     @AppStorage("lang") private var langPref = "auto"   // dil değişince bu ekran da yeniden çizilsin
     @ObservedObject var store: ProfileStore
     @ObservedObject var account: AccountStore
-    @State private var busy = false
-    @State private var shareNote: String?
     let post: ProfilePost
     var canEdit: (ProfilePost) -> Bool = { _ in false }
     var onEdit: (ProfilePost) -> Void = { _ in }
@@ -378,13 +409,11 @@ struct PostDetail: View {
     @State private var pinFull = false
     @FocusState private var focus: Bool
     private var cur: ProfilePost { store.posts.first { $0.id == post.id } ?? post }
-    private func toggleRemote() async {
-        busy = true; defer { busy = false }
-        if let rid = cur.remoteId { await account.deletePost(remoteId: rid); store.setRemote(cur, nil); shareNote = nil; return }
-        let f = store.url(for: cur)
-        if let id = await account.uploadPost(file: f, mime: f.pathExtension == "png" ? "image/png" : "image/jpeg", caption: cur.caption, activityKind: cur.type) {
-            store.setRemote(cur, id); shareNote = nil
-        } else { shareNote = L("Yüklenemedi. Bağlantını kontrol edip tekrar dene.") }
+    private var visibilityNote: String? {
+        if cur.hidden { return L("Bu gönderiyi yalnızca sen görürsün.") }
+        if !account.signedIn { return L("Hesap açarsan takipçilerin bu gönderiyi görebilir.") }
+        if !account.canPost { return L("Başkalarının görmesi için hesap ayarlarında \"Haritada adım görünsün\" seç.") }
+        return L("Profilinde görünüyor; takipçilerin ve (açık profilse) herkes görebilir.")
     }
     var body: some View {
         ScrollView {
@@ -408,16 +437,10 @@ struct PostDetail: View {
                         Label(cur.pinned ? L("Sabitlemeyi kaldır") : L("Sabitle"), systemImage: cur.pinned ? "pin.slash" : "pin").frame(maxWidth: .infinity)
                     }.buttonStyle(GhostButton(height: 50))
                 }
-                if account.signedIn {
-                    Button {
-                        Task { await toggleRemote() }
-                    } label: {
-                        Label(cur.remoteId == nil ? L("Profilimde herkese göster") : L("Profilimden kaldır"), systemImage: cur.remoteId == nil ? "person.2.fill" : "eye.slash").frame(maxWidth: .infinity)
-                    }.buttonStyle(GhostButton(height: 50)).disabled(busy || (cur.remoteId == nil && !account.canPost))
-                    if let n = shareNote ?? (account.canPost || cur.remoteId != nil ? nil : L("Paylaşmak için hesap ayarlarında \"Haritada adım görünsün\" seç.")) {
-                        Text(n).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
-                    }
-                }
+                Button { store.setHidden(cur, !cur.hidden) } label: {
+                    Label(cur.hidden ? L("Kilidi aç ve profilimde göster") : L("Kilitle (yalnızca ben)"), systemImage: cur.hidden ? "lock.open" : "lock").frame(maxWidth: .infinity)
+                }.buttonStyle(GhostButton(height: 50))
+                if let n = visibilityNote { Text(n).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center) }
                 HStack(spacing: 12) {
                     if canEdit(cur) {
                         Button { dismiss(); onEdit(cur) } label: { Label(L("Editörde aç"), systemImage: "slider.horizontal.3").frame(maxWidth: .infinity) }

@@ -47,6 +47,7 @@ final class AppModel: ObservableObject {
     let health = HealthManager()
     let profile = ProfileStore()
     let explore = ExploreStore()
+    let postSyncer = PostSyncer()
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
     @Published var tab = 0   // 0 Özet · 1 Keşif · 2 Profil
@@ -74,6 +75,13 @@ final class AppModel: ObservableObject {
         }.store(in: &bag)
         // Herkese açık hücreler değişince ya da hesap hazır olunca sunucuyla eşitle
         let profilePub = MainActor.assumeIsolated { account.$profile }
+        // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar
+        Publishers.CombineLatest(profile.$posts, profilePub)
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] _, _ in
+                guard let self else { return }
+                Task { @MainActor in await self.postSyncer.run(store: self.profile, account: self.account) }
+            }.store(in: &bag)
         Publishers.CombineLatest(explore.$sharedRevision, profilePub)
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
             .sink { [weak self] _, _ in

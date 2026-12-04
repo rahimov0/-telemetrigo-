@@ -1,35 +1,6 @@
 import SwiftUI
 
-/// Profil sekmesinde hesap kartının altı: oyuncu ara, takip istekleri, takipçi/takip listeleri
-struct SocialBar: View {
-    @ObservedObject var account: AccountStore
-    @State private var search = false
-    @State private var list: ListKind?
-    @State private var pending = 0
-    enum ListKind: String, Identifiable { case requests, followers, following; var id: String { rawValue } }
-
-    var body: some View {
-        if account.signedIn && account.profile != nil {
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Button { search = true } label: { Label(L("Oyuncu ara"), systemImage: "magnifyingglass").frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
-                    Button { list = .requests } label: {
-                        Label(pending > 0 ? LF("İstekler (%d)", pending) : L("İstekler"), systemImage: "person.badge.clock").frame(maxWidth: .infinity)
-                    }.buttonStyle(GhostButton(height: 44))
-                }
-                HStack(spacing: 10) {
-                    Button { list = .followers } label: { Text(L("Takipçilerim")).frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
-                    Button { list = .following } label: { Text(L("Takip ettiklerim")).frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
-                }
-            }
-            .task { pending = await account.followList("requests").count }
-            .sheet(isPresented: $search) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
-            .sheet(item: $list, onDismiss: { Task { pending = await account.followList("requests").count } }) { k in
-                FollowListSheet(account: account, kind: k.rawValue).modifier(AppearanceScheme())
-            }
-        }
-    }
-}
+enum ListKind: String, Identifiable { case requests, followers, following; var id: String { rawValue } }
 
 private struct Dot: View {
     let hex: String
@@ -46,7 +17,7 @@ struct PlayerSearchSheet: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(L("Oyuncu ara")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                Text(L("Kullanıcı ara")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 Spacer()
                 Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
             }
@@ -74,7 +45,7 @@ struct PlayerSearchSheet: View {
                         }.buttonStyle(.plain)
                     }
                     if hits.isEmpty && searched && q.trimmingCharacters(in: .whitespaces).count >= 2 {
-                        Text(L("Sonuç yok. Yalnızca adını haritada gösteren oyuncular aranabilir.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 20)
+                        Text(L("Sonuç yok. Yalnızca adını gösteren kullanıcılar bulunur.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 20)
                     }
                 }
             }

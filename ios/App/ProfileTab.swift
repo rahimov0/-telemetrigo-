@@ -160,10 +160,16 @@ struct ProfileTab: View {
     @ObservedObject var act: ActivityRecorder
     @ObservedObject var health: HealthManager
     @ObservedObject var store: ProfileStore
+    @ObservedObject var account: AccountStore
     @State private var pick: PhotosPickerItem?
     @State private var open: ProfilePost?
     @State private var editing: ProfilePost?
     @EnvironmentObject var model: AppModel
+    @State private var showSearch = false
+    @State private var showAccount = false
+    @State private var listKind: ListKind?
+    @State private var sum: PlayerSummary?
+    @State private var pending = 0
     @AppStorage("profFilter") private var filter = "all"   // all · sport · drive
 
     private func inFilter(_ t: String) -> Bool {
@@ -178,18 +184,17 @@ struct ProfileTab: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
+                topBar
                 header
-                AccountCard(account: model.account)
-                SocialBar(account: model.account)
+                actions
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
-                stats
                 gallery
             }
             .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 24 + Theme.tabBarSpace)
         }
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $open) { p in
-            PostDetail(store: store, account: model.account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
+            PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
                 open = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = post }
             }
@@ -201,6 +206,10 @@ struct ProfileTab: View {
                     .environmentObject(model)
             }
         }
+        .task(id: account.profile?.id) { await reloadSocial() }
+        .sheet(isPresented: $showSearch) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
+        .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account).modifier(AppearanceScheme()) }
+        .sheet(item: $listKind, onDismiss: { Task { await reloadSocial() } }) { k in FollowListSheet(account: account, kind: k.rawValue).modifier(AppearanceScheme()) }
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task {
@@ -211,22 +220,90 @@ struct ProfileTab: View {
         }
     }
 
-    private var header: some View {
-        VStack(spacing: 10) {
-            PhotosPicker(selection: $pick, matching: .images) {
-                ZStack(alignment: .bottomTrailing) {
-                    Group {
-                        if let a = store.avatar { Image(uiImage: a).resizable().scaledToFill() }
-                        else { Image(systemName: "person.fill").font(.system(size: 40)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card) }
+    private func reloadSocial() async {
+        guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; return }
+        sum = await account.summary(me)
+        pending = await account.followList("requests").count
+    }
+
+    private var signedProfile: Bool { account.signedIn && account.profile != nil }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Text(account.profile?.display_name ?? (store.name.isEmpty ? L("Profil") : store.name))
+                .font(.title2.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer()
+            if signedProfile {
+                iconButton("magnifyingglass", label: L("Kullanıcı ara")) { showSearch = true }
+                iconButton("person.badge.plus", label: L("İstekler"), badge: pending) { listKind = .requests }
+            }
+        }
+    }
+    private func iconButton(_ name: String, label: String, badge: Int = 0, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                .frame(width: 42, height: 42).background(Theme.card, in: Circle())
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text("\(min(badge, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule()).offset(x: 4, y: -4)
                     }
-                    .frame(width: 96, height: 96).clipShape(Circle())
-                    Image(systemName: "camera.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onAcc)
-                        .frame(width: 28, height: 28).background(Theme.acc, in: Circle()).overlay(Circle().stroke(Theme.bg, lineWidth: 3))
                 }
-            }.accessibilityLabel(L("Profil fotoğrafını değiştir"))
-            TextField(L("Adını yaz"), text: $store.name)
-                .font(.title3.weight(.bold)).multilineTextAlignment(.center).foregroundStyle(Theme.text)
-                .submitLabel(.done)
+        }.accessibilityLabel(label)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 20) {
+                PhotosPicker(selection: $pick, matching: .images) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Group {
+                            if let a = store.avatar { Image(uiImage: a).resizable().scaledToFill() }
+                            else { Image(systemName: "person.fill").font(.system(size: 34)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card) }
+                        }
+                        .frame(width: 88, height: 88).clipShape(Circle())
+                        .overlay(Circle().stroke(Color(hex: account.profile?.color ?? "#3A3A3C"), lineWidth: 3).padding(-4))
+                        Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAcc)
+                            .frame(width: 26, height: 26).background(Theme.acc, in: Circle()).overlay(Circle().stroke(Theme.bg, lineWidth: 3))
+                    }
+                }.accessibilityLabel(L("Profil fotoğrafını değiştir"))
+                HStack(spacing: 0) {
+                    statColumn(Fmt.num(Double(shownPosts.count)), L("gönderi"), nil)
+                    statColumn(signedProfile ? "\(sum?.followers ?? 0)" : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
+                    statColumn(signedProfile ? "\(sum?.following ?? 0)" : "–", L("takip")) { if signedProfile { listKind = .following } }
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                TextField(L("Adını yaz"), text: $store.name)
+                    .font(.headline).foregroundStyle(Theme.text).submitLabel(.done)
+                HStack(spacing: 6) {
+                    Text("\(shownActs.count) aktivite · \(Fmt.num(totalKm, 0)) \(Units.distUnit)").font(.footnote).foregroundStyle(Theme.text2)
+                    if let p = account.profile {
+                        Text("·").foregroundStyle(Theme.text3)
+                        Image(systemName: p.visibility == "open" ? "globe" : "lock.fill").font(.caption2).foregroundStyle(Theme.text2)
+                        Text(p.visibility == "open" ? L("Açık profil") : L("Kapalı profil")).font(.footnote).foregroundStyle(Theme.text2)
+                    }
+                }
+            }
+        }
+    }
+    private func statColumn(_ v: String, _ l: String, _ tap: (() -> Void)?) -> some View {
+        Button { tap?() } label: {
+            VStack(spacing: 2) {
+                Text(v).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                Text(l).font(.footnote).foregroundStyle(Theme.text2)
+            }.frame(maxWidth: .infinity)
+        }.buttonStyle(.plain).disabled(tap == nil)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if !account.signedIn {
+            Button { showAccount = true } label: { Label(L("Apple ile giriş yap"), systemImage: "apple.logo").frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
+            Text(L("Takip, ortak harita ve herkese açık gönderiler için hesap aç.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+        } else if account.profile == nil {
+            Button { showAccount = true } label: { Text(L("Profilini tamamla")).frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
+        } else {
+            Button { showAccount = true } label: { Text(L("Profili düzenle")).frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 42))
         }
     }
 

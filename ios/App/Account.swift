@@ -117,16 +117,17 @@ private enum Keychain {
         }
     }
     /// Herkese açık aktivitelerin hücre kümesini sunucuyla eşitler (sunucu fazlalıkları siler). Boş küme tüm paylaşımı geri alır.
-    func syncShared(_ cells: [UInt64], force: Bool = false) async {
+    func syncShared(_ visits: [(cell: UInt64, last: Double)], force: Bool = false) async {
         guard canShare, let s = session else { return }
-        var h = Hasher(); h.combine(s.userId); for c in cells.sorted() { h.combine(c) }
+        let cells = visits.map(\.cell)
+        var h = Hasher(); h.combine(s.userId); for v in visits.sorted(by: { $0.cell < $1.cell }) { h.combine(v.cell); h.combine(Int(v.last / 60)) }
         let sig = h.finalize()
         if !force && sig == lastSig { return }
         guard let tok = await validToken() else { return }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/sync_my_cells")); req.httpMethod = "POST"; apply(&req, tok)
         let ids = cells.map { Int64(bitPattern: $0) }
         let parents = cells.map { Int64(bitPattern: HexGrid.parent($0, resolution: 7) ?? 0) }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_cells": ids, "p_parents": parents])
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["p_cells": ids, "p_parents": parents, "p_last": visits.map(\.last)])
         if let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 {
             lastSig = sig
             await claim(cells)

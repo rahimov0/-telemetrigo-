@@ -32,10 +32,10 @@ final class ExploreStore: ObservableObject {
     }
 
     /// Herkese açık aktivitelerde geçilen hücreler (yalnızca bunlar sunucuya gider)
-    var sharedCells: [UInt64] {
-        var s = Set<UInt64>()
-        for id in sharedIDs { for k in (items[id] ?? [:]).keys { if let u = UInt64(k, radix: 16) { s.insert(u) } } }
-        return Array(s)
+    var sharedCells: [(cell: UInt64, last: Double)] {
+        var s: [UInt64: Double] = [:]
+        for id in sharedIDs { for (k, v) in items[id] ?? [:] { if let u = UInt64(k, radix: 16) { s[u] = max(s[u] ?? 0, v.last) } } }
+        return s.map { ($0.key, $0.value) }
     }
 
     // MARK: İstatistikler
@@ -190,12 +190,12 @@ struct ExploreView: View {
                 ForEach(otherDots) { d in
                     Annotation("", coordinate: d.coord, anchor: .center) { Circle().fill(d.color.opacity(0.85)).frame(width: 7, height: 7) }
                 }
-                ForEach(items) { it in
+                ForEach(showAll ? [] : items) { it in
                     MapPolygon(coordinates: it.coords)
                         .foregroundStyle(tint.opacity(it.fresh ? 0.55 : 0.38))
                         .stroke(tint.opacity(0.8), lineWidth: 0.8)
                 }
-                ForEach(dots) { d in
+                ForEach(showAll ? [] : dots) { d in
                     Annotation("", coordinate: d.coord, anchor: .center) {
                         Circle().fill(tint.opacity(d.fresh ? 0.95 : 0.75)).frame(width: 7, height: 7)
                             

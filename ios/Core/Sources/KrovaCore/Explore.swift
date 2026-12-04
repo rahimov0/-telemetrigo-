@@ -15,7 +15,7 @@ public enum ShareMode: String, Codable, CaseIterable, Sendable {
 
 /// Keşif hücre kuralları. Kural değişirse `version` artırılır; saklanan hücreler geçmiş rotalardan yeniden üretilir.
 public enum ExploreRules {
-    public static let version = 2   // 1: çözünürlük 10, 2: çözünürlük 11
+    public static let version = 3   // 1: çözünürlük 10, 2: çözünürlük 11, 3: çözünürlük 12
 
     /// Keşif'e yalnızca spor türleri sayılır (yürüyüş, koşu, tırmanış, bisiklet); motor ve araç hiçbir zaman.
     public static func eligible(_ kind: ActivityKind) -> Bool { kind.group == .sport }
@@ -95,5 +95,5 @@ public enum ExploreEngine {
     }
 
     /// Kaba alan (km²): hücre sayısı × ortalama hücre alanı
-    public static func areaKm2(cellCount n: Int) -> Double { Double(n) * 0.0021496 }   // çözünürlük 11 ortalama ≈ 2 149,6 m²
+    public static func areaKm2(cellCount n: Int) -> Double { Double(n) * 0.00030710 }   // çözünürlük 12 ortalama ≈ 307,1 m²
 }

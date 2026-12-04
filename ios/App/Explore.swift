@@ -222,7 +222,7 @@ struct ExploreView: View {
             return abs(c.lat - r.center.latitude) <= r.span.latitudeDelta / 2 * pad && abs(c.lon - r.center.longitude) <= r.span.longitudeDelta / 2 * pad
         }
         let now = Date().timeIntervalSince1970
-        if span <= 0.05 {
+        if span <= 0.02 {
             let visible = store.cells.filter { inView($0.key) }
             if visible.count <= 3000 {
                 dots = []
@@ -238,7 +238,7 @@ struct ExploreView: View {
             }
         }
         // Nokta kipi: gruplama çözünürlüğü uzaklığa göre; en fazla ~1200 nokta
-        var res = span < 0.5 ? 9 : span < 3 ? 7 : 5
+        var res = span < 0.05 ? 10 : span < 0.5 ? 9 : span < 3 ? 7 : 5
         var visible = store.lod(res).filter { inView($0.key) }
         while visible.count > 1200, res > 3 {
             res -= 2

@@ -7,7 +7,7 @@ public enum HexGrid {
     /// Hücre çözünürlüğü: 11 ≈ 25 m kenar (≈ 43 m genişlik), ≈ 2 150 m². Sokak ve yol ölçeğinde; yürünen yer net işaretlenir.
     /// 12 (≈ 16 m) GPS sapmasına (5–10 m) yakın olduğu için komşu sokağa kayma yapar. Değiştirilirse `ExploreRules.version`
     /// artırılır ve tüm geçmiş rotalardan yeniden hesaplanır.
-    public static let resolution: Int = 11
+    public static let resolution: Int = 12
 
     private static var res: H3Cell.Resolution { .res11 }
 

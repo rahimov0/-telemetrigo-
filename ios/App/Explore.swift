@@ -32,10 +32,11 @@ final class ExploreStore: ObservableObject {
     }
 
     /// Herkese açık aktivitelerde geçilen hücreler (yalnızca bunlar sunucuya gider)
-    var sharedCells: [(cell: UInt64, last: Double)] {
-        var s: [UInt64: Double] = [:]
-        for id in sharedIDs { for (k, v) in items[id] ?? [:] { if let u = UInt64(k, radix: 16) { s[u] = max(s[u] ?? 0, v.last) } } }
-        return s.map { ($0.key, $0.value) }
+    /// Her herkese açık aktivite için hücreler: [onaltılık kimlik, ilk, son geçiş]. Sunucu doğrular ve kuşatmayı kendisi hesaplar.
+    var sharedActivities: [(id: String, cells: [[Any]])] {
+        sharedIDs.sorted().map { id in
+            (id, (items[id] ?? [:]).map { [$0.key, $0.value.first, $0.value.last] as [Any] })
+        }
     }
 
     // MARK: İstatistikler
@@ -146,6 +147,7 @@ private struct OtherHex: Identifiable {
     let coords: [CLLocationCoordinate2D]
     let color: Color
     let shielded: Bool
+    let enclosed: Bool
 }
 private struct OtherDot: Identifiable {
     let id: UInt64
@@ -173,6 +175,9 @@ struct ExploreView: View {
     @State private var otherDots: [OtherDot] = []
     @State private var selected: AccountStore.OtherCell?
     @State private var zoomHint = false
+    @State private var arena = false
+    @State private var unread = 0
+    @AppStorage("feedSeen") private var feedSeen = 0.0
     @State private var fetchTask: Task<Void, Never>?
 
     @ObservedObject var account: AccountStore
@@ -185,7 +190,7 @@ struct ExploreView: View {
             Map(position: $cam) {
                 UserAnnotation()
                 ForEach(otherHex) { o in
-                    MapPolygon(coordinates: o.coords).foregroundStyle(o.color.opacity(o.shielded ? 0.75 : 0.45)).stroke(o.shielded ? Color.white.opacity(0.9) : o.color.opacity(0.9), lineWidth: o.shielded ? 1.4 : 0.8)
+                    MapPolygon(coordinates: o.coords).foregroundStyle(o.color.opacity(o.shielded ? 0.75 : (o.enclosed ? 0.22 : 0.45))).stroke(o.shielded ? Color.white.opacity(0.9) : o.color.opacity(0.9), lineWidth: o.shielded ? 1.4 : 0.8)
                 }
                 ForEach(otherDots) { d in
                     Annotation("", coordinate: d.coord, anchor: .center) { Circle().fill(d.color.opacity(0.85)).frame(width: 7, height: 7) }
@@ -227,6 +232,18 @@ struct ExploreView: View {
                         }.padding(2).background(.ultraThinMaterial, in: Capsule())
                     }
                     Spacer()
+                    if account.signedIn && account.profile != nil {
+                        Button { arena = true } label: {
+                            Image(systemName: "trophy.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+                                .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
+                                .overlay(alignment: .topTrailing) {
+                                    if unread > 0 {
+                                        Text("\(min(unread, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule()).offset(x: 4, y: -4)
+                                    }
+                                }
+                        }.accessibilityLabel(L("Alan oyunu"))
+                    }
                     if store.busy { ProgressView().tint(Theme.text).padding(10).background(.ultraThinMaterial, in: Circle()) }
                     Button { if let b = store.bounds { withAnimation { cam = .region(b) } } } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
@@ -244,6 +261,15 @@ struct ExploreView: View {
                 Spacer()
                 statsPanel
             }
+        }
+        .task(id: arena) { await refreshUnread() }
+        .sheet(isPresented: $arena) {
+            ArenaSheet(account: account) { id in
+                if let c = HexGrid.center(id) {
+                    showAll = true
+                    withAnimation { cam = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon), span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))) }
+                }
+            }.modifier(AppearanceScheme())
         }
         .sheet(item: $selected) { o in PlayerCard(account: account, cell: o).presentationDetents([.height(390)]).environment(\.colorScheme, .dark) }
         .background(Theme.bg)
@@ -275,6 +301,12 @@ struct ExploreView: View {
 
     /// Altıgenler her zaman aynı gerçek boyutta (≈ 43 m) çizilir; yalnızca yakından bakınca görünürler.
     /// Uzaktan bakınca altıgen yerine sabit boyutlu noktalar gösterilir, böylece harita küçüldükçe işaretler büyümez.
+    private func refreshUnread() async {
+        guard account.signedIn, account.profile != nil else { unread = 0; return }
+        let items = await account.feed()
+        unread = items.filter { !$0.mine && ($0.date?.timeIntervalSince1970 ?? 0) > feedSeen }.count
+    }
+
     private func refreshOthers() {
         guard showAll, let r = region else { otherHex = []; otherDots = []; zoomHint = false; fetchTask?.cancel(); return }
         let span = r.span.latitudeDelta
@@ -300,7 +332,7 @@ struct ExploreView: View {
                 otherDots = []
                 otherHex = map.map { id, o in
                     let coords = HexGrid.boundary(id).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-                    return OtherHex(id: id, coords: coords, color: color(o), shielded: o.shielded)
+                    return OtherHex(id: id, coords: coords, color: color(o), shielded: o.shielded, enclosed: o.enclosed)
                 }
             } else {
                 otherHex = []

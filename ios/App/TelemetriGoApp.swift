@@ -78,8 +78,8 @@ final class AppModel: ObservableObject {
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
             .sink { [weak self] _, _ in
                 guard let self else { return }
-                let cells = self.explore.sharedCells
-                Task { await self.account.syncShared(cells) }
+                let acts = self.explore.sharedActivities
+                Task { await self.account.syncShared(acts) }
             }.store(in: &bag)
     }
 

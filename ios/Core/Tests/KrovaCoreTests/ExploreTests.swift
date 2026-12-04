@@ -113,4 +113,17 @@ final class ExploreTests: XCTestCase {
         let data = try JSONEncoder().encode(ShareMode.personal)
         XCTAssertEqual(try JSONDecoder().decode(ShareMode.self, from: data), .personal)
     }
+
+    func testCellSizeMatchesResolution() {
+        // Çözünürlük 12: hücre genişliği ≈ 19 m (köşe-köşe ≈ 19 m, merkezler arası ≈ 16 m)
+        let a = HexGrid.cell(lat: 41.0, lon: 29.0)!
+        let nb = HexGrid.cell(lat: 41.0, lon: 29.0 + 0.0003)!   // ≈ 25 m doğuda
+        let ca = HexGrid.center(a)!
+        let perDeg = 111_320.0 * cos(41.0 * .pi / 180)
+        let edge = HexGrid.boundary(a)
+        let w = abs(edge[0].lon - edge[3].lon) * perDeg
+        XCTAssertTrue((8...30).contains(w), "hücre genişliği \(w) m")
+        XCTAssertNotEqual(a, nb)
+        _ = ca
+    }
 }

@@ -15,7 +15,7 @@ public enum ShareMode: String, Codable, CaseIterable, Sendable {
 
 /// Keşif hücre kuralları. Kural değişirse `version` artırılır; saklanan hücreler geçmiş rotalardan yeniden üretilir.
 public enum ExploreRules {
-    public static let version = 3   // 1: çözünürlük 10, 2: çözünürlük 11, 3: çözünürlük 12
+    public static let version = 4   // 1: çözünürlük 10, 2: çözünürlük 11, 3: (hatalı build, 11 kaldı), 4: çözünürlük 12
 
     /// Keşif'e yalnızca spor türleri sayılır (yürüyüş, koşu, tırmanış, bisiklet); motor ve araç hiçbir zaman.
     public static func eligible(_ kind: ActivityKind) -> Bool { kind.group == .sport }

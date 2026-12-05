@@ -783,6 +783,7 @@ extension AccountStore {
         var del = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/profile-media/\(Self.mediaPath(me, kind))")); del.httpMethod = "DELETE"
         del.setValue(Backend.key, forHTTPHeaderField: "apikey"); del.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         _ = try? await URLSession.shared.data(for: del)
+        if kind == "a" { await deleteAvatar() }   // eski kovadaki kopya da gitsin, yoksa başkalarına eski fotoğraf görünür
         MediaSigner.shared.forget(me, kind)
     }
     func signMedia(_ paths: [String]) async -> [String: URL] { await signedURLs(paths, bucket: "profile-media") }

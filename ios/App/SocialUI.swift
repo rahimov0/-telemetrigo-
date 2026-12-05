@@ -24,9 +24,16 @@ func paceText(_ secPerKm: Int) -> String {
     func url(uid: String, kind: String) async -> URL? {
         let p = AccountStore.mediaPath(uid, kind)
         if let c = cache[p], c.until > Date() { return c.url }
-        guard let a = account, let u = await a.signMedia([p])[p] else { return nil }
-        cache[p] = (u, Date().addingTimeInterval(600))
-        return u
+        if let a = account, let u = await a.signMedia([p])[p] {
+            cache[p] = (u, Date().addingTimeInterval(600))
+            return u
+        }
+        // Eski sürümlerde yüklenen profil fotoğrafları herkese açık eski kovada duruyor; yenisi yoksa onu göster
+        if kind == "a", let u = URL(string: Backend.url.absoluteString + "/storage/v1/object/public/avatars/" + uid.lowercased() + "/a.jpg") {
+            cache[p] = (u, Date().addingTimeInterval(120))
+            return u
+        }
+        return nil
     }
     func forget(_ uid: String, _ kind: String) { cache[AccountStore.mediaPath(uid, kind)] = nil }
 }

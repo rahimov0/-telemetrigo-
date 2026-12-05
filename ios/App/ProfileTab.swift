@@ -231,9 +231,8 @@ struct ProfileTab: View {
     private var totalKm: Double { shownActs.reduce(0) { $0 + $1.distance } / Units.distDiv }
     private let cols = [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)]
 
-    private var topInset: CGFloat {
-        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 54
-    }
+    /// Üst güvenli alan (durum çubuğu): GeometryReader ile ölçülür. UIKit penceresinden gövde içinde okumak ekranın güncellenmesini kilitliyordu.
+    @State private var topInset: CGFloat = 54
 
     private var scroller: some View {
         ScrollView {
@@ -248,13 +247,14 @@ struct ProfileTab: View {
             }
             .padding(.bottom, 24 + Theme.tabBarSpace)
         }
-        .modifier(QAIgnore(on: !QA.has("-qaNoIgnore")))
-        .modifier(QARefresh(on: !QA.has("-qaNoRefresh")) { await account.loadProfile(); await reloadSocial() })
-            .background(Theme.bg.ignoresSafeArea())
+        .ignoresSafeArea(edges: .top)
+        .refreshable { await account.loadProfile(); await reloadSocial() }
+        .background(Theme.bg.ignoresSafeArea())
     }
 
     var body: some View {
         scroller
+        .background(GeometryReader { g in Color.clear.onAppear { topInset = g.safeAreaInsets.top }.onChange(of: g.safeAreaInsets.top) { _, v in topInset = v } })
         .sheet(item: $open) { p in
             PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
                 open = nil
@@ -368,8 +368,8 @@ struct ProfileTab: View {
                             }
                         },
                         coverMenu: { photoMenu(cover: true) }, avatarMenu: { photoMenu(cover: false) })
-                .fullBleed(QA.has("-qaNoTopInset") ? 54 : topInset)
-                topBar.padding(.horizontal, 16).padding(.top, (QA.has("-qaNoTopInset") ? 54 : topInset) + 6)
+                .fullBleed(topInset)
+                topBar.padding(.horizontal, 16).padding(.top, topInset + 6)
             }
             HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -593,10 +593,3 @@ struct PostDetail: View {
     }
 }
 
-enum QA { static func has(_ a: String) -> Bool { ProcessInfo.processInfo.arguments.contains(a) } }
-struct QAIgnore: ViewModifier { let on: Bool; func body(content: Content) -> some View { if on { content.ignoresSafeArea(edges: .top) } else { content } } }
-struct QARefresh: ViewModifier {
-    let on: Bool; let action: () async -> Void
-    init(on: Bool, _ action: @escaping () async -> Void) { self.on = on; self.action = action }
-    func body(content: Content) -> some View { if on { content.refreshable { await action() } } else { content } }
-}

@@ -27,7 +27,7 @@ jobs:
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
           xcrun simctl install $UDID "$APP"
           mkdir -p shots
-          for v in base -qaNoIgnore -qaNoRefresh -qaNoTopInset -qaNoArt "-qaNoIgnore -qaNoRefresh -qaNoTopInset -qaNoArt"; do
+          for v in base; do
             n=$(echo "$v" | tr -d ' -'); xcrun simctl terminate $UDID tr.rahimov.telemetrigo || true
             xcrun simctl launch $UDID tr.rahimov.telemetrigo -qaProfile -qaLock $v
             sleep 3; xcrun simctl io $UDID screenshot shots/${n}_1.png

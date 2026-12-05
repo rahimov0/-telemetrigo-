@@ -147,7 +147,7 @@ struct ProfileHero<Stats: View, CoverMenu: View, AvatarMenu: View>: View {
         return Color.clear.aspectRatio(bleed == nil ? 2.5 : 1.55, contentMode: .fit)
             .overlay {
                 ZStack {
-                    if QA.has("-qaNoArt") { Theme.card } else { KrovaCoverArt(color: Color(hex: color)) }
+                    KrovaCoverArt(color: Color(hex: color))
                     if let cover { Image(uiImage: cover).resizable().scaledToFill() }
                     else if let coverURL { AsyncImage(url: coverURL) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
                     if bleed != nil {

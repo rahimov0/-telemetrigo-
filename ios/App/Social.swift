@@ -217,6 +217,7 @@ struct PlayerProfileView: View {
             .padding(.bottom, 16)
         }
         .ignoresSafeArea(edges: .top)
+        .background(GeometryReader { g in Color.clear.onAppear { topInset = g.safeAreaInsets.top }.onChange(of: g.safeAreaInsets.top) { _, v in topInset = v } })
         .background(Theme.bg.ignoresSafeArea())
         .task { await reload() }
         .fullScreenCover(isPresented: $showAvatar) { AvatarViewer(uid: uid, local: nil, name: shownName, color: sum?.color ?? "#3A3A3C", pick: nil).modifier(AppearanceScheme()) }
@@ -238,9 +239,7 @@ struct PlayerProfileView: View {
         }
     }
 
-    private var topInset: CGFloat {
-        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 54
-    }
+    @State private var topInset: CGFloat = 54
     private func glassCircle(_ name: String, size: CGFloat = 14) -> some View {
         Image(systemName: name).font(.system(size: size, weight: .bold)).foregroundStyle(.white)
             .frame(width: 34, height: 34)

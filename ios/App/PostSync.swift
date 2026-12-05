@@ -16,7 +16,7 @@ final class PostSyncer {
         repeat {
             again = false
             guard account.signedIn else { return }
-            await syncAvatar(store: store, account: account)
+            await syncMedia(store: store, account: account)
             guard account.canPost else { return }
             for p in store.posts {
                 guard let cur = store.posts.first(where: { $0.id == p.id }) else { continue }
@@ -43,22 +43,24 @@ final class PostSyncer {
         } while again
     }
 
-    /// Profil resmi: adını gösteren hesapta herkese açık kovaya yüklenir; anonim hesapta kaldırılır
-    @MainActor private func syncAvatar(store: ProfileStore, account: AccountStore) async {
-        guard let uid = account.userIdValue else { return }
-        let key = "avatarSynced_" + uid
+    /// Profil fotoğrafı ve kapak: hesap açıksa özel kovaya yüklenir (görünürlüğü sunucu kuralları belirler); silinince kaldırılır
+    @MainActor private func syncMedia(store: ProfileStore, account: AccountStore) async {
+        guard let uid = account.userIdValue, account.profile != nil else { return }
+        // Eski herkese açık kovadaki kopya bir kez temizlenir
+        let lk = "legacyAvatarDel_" + uid
+        if !UserDefaults.standard.bool(forKey: lk) { await account.deleteAvatar(); UserDefaults.standard.set(true, forKey: lk) }
+        await syncOne("a", store.avatar, 0.85, uid, account)
+        await syncOne("c", store.cover, 0.8, uid, account)
+    }
+    @MainActor private func syncOne(_ kind: String, _ img: UIImage?, _ q: CGFloat, _ uid: String, _ account: AccountStore) async {
+        let key = "pm_\(kind)_" + uid
         let done = UserDefaults.standard.string(forKey: key)
-        if account.profile != nil && !account.canAvatar {
-            if done != nil { await account.deleteAvatar(); UserDefaults.standard.removeObject(forKey: key) }
-            return
-        }
-        guard account.canAvatar else { return }
-        guard let img = store.avatar, let data = img.jpegData(compressionQuality: 0.85) else {
-            if done != nil { await account.deleteAvatar(); UserDefaults.standard.removeObject(forKey: key) }
+        guard let img, let data = img.jpegData(compressionQuality: q) else {
+            if done != nil { await account.deleteMedia(kind); UserDefaults.standard.removeObject(forKey: key) }
             return
         }
         let sig = SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
         guard sig != done else { return }
-        if await account.uploadAvatar(data) { UserDefaults.standard.set(sig, forKey: key) }
+        if await account.uploadMedia(kind, jpeg: data) { UserDefaults.standard.set(sig, forKey: key) }
     }
 }

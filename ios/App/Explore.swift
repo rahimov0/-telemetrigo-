@@ -468,6 +468,7 @@ struct PlayerCard: View {
     @State private var blockOpen = false
     @State private var note: String?
     @State private var profileOpen = false
+    @State private var cells: Int?
 
     private var named: Bool { cell.profiles?.map_label == "name" }
     private var title: String { named ? (cell.profiles?.display_name ?? L("Oyuncu")) : L("Anonim oyuncu") }
@@ -481,6 +482,13 @@ struct PlayerCard: View {
                     Text((named ? (cell.profiles?.visibility == "open" ? L("Açık profil") : L("Kapalı profil")) : L("Kimliğini gizliyor")) + (cell.shielded ? " · " + L("Kalkanlı") : "")).font(.footnote).foregroundStyle(Theme.text2)
                 }
                 Spacer()
+            }
+            if let n = cells {
+                let km2 = Double(n) * 0.0003071
+                Label(LF("%d alan", n) + " · " + Fmt.num(Units.imperial ? km2 * 0.386102 : km2, km2 < 10 ? 2 : 1) + (Units.imperial ? " mi²" : " km²"), systemImage: "hexagon.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             if named {
                 Button { profileOpen = true } label: { Label(L("Profili gör"), systemImage: "person.crop.square").frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 44))
@@ -502,7 +510,10 @@ struct PlayerCard: View {
         }
         .padding(20).background(Theme.bg.ignoresSafeArea())
         .sheet(isPresented: $profileOpen) { PlayerProfileView(account: account, uid: cell.user_id).modifier(AppearanceScheme()) }
-        .task { if named { status = await account.followStatus(cell.user_id) }; loaded = true }
+        .task {
+            cells = await account.summary(cell.user_id)?.cells
+            if named { status = await account.followStatus(cell.user_id) }; loaded = true
+        }
         .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reportOpen, titleVisibility: .visible) {
             ForEach([L("Uygunsuz ad"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in
                 Button(r) { Task { note = await account.report(cell.user_id, reason: r) ? L("Şikâyetin alındı. Teşekkürler.") : L("Şikâyet gönderilemedi.") } }

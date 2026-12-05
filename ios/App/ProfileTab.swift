@@ -42,6 +42,7 @@ final class ProfileStore: ObservableObject {
     @Published var name: String = UserDefaults.standard.string(forKey: "profName") ?? "" { didSet { UserDefaults.standard.set(name, forKey: "profName") } }
     @Published var posts: [ProfilePost] = []
     @Published var avatar: UIImage?
+    @Published var cover: UIImage?
 
     static let dir: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Profil", isDirectory: true)
@@ -50,6 +51,7 @@ final class ProfileStore: ObservableObject {
     }()
     private var indexURL: URL { Self.dir.appendingPathComponent("gonderiler.json") }
     private var avatarURL: URL { Self.dir.appendingPathComponent("avatar.jpg") }
+    private var coverURL: URL { Self.dir.appendingPathComponent("cover.jpg") }
 
     init() {
         let d = JSONDecoder(); d.dateDecodingStrategy = .millisecondsSince1970
@@ -57,6 +59,7 @@ final class ProfileStore: ObservableObject {
             posts = p.filter { FileManager.default.fileExists(atPath: url(for: $0).path) }
         }
         avatar = UIImage(contentsOfFile: avatarURL.path)
+        cover = UIImage(contentsOfFile: coverURL.path)
     }
 
     func url(for p: ProfilePost) -> URL { Self.dir.appendingPathComponent(p.file) }
@@ -153,14 +156,18 @@ final class ProfileStore: ObservableObject {
         save()
     }
 
+    /// Kırpılmış (kare) profil fotoğrafı
     func setAvatar(_ img: UIImage) {
-        let side: CGFloat = 400
-        let r = min(1, side / max(img.size.width, img.size.height))
-        let size = CGSize(width: img.size.width * r, height: img.size.height * r)
-        let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-        try? small.jpegData(compressionQuality: 0.85)?.write(to: avatarURL, options: .atomic)
-        avatar = small
+        try? img.jpegData(compressionQuality: 0.85)?.write(to: avatarURL, options: .atomic)
+        avatar = img
     }
+    /// Kırpılmış (geniş) kapak fotoğrafı
+    func setCover(_ img: UIImage) {
+        try? img.jpegData(compressionQuality: 0.8)?.write(to: coverURL, options: .atomic)
+        cover = img
+    }
+    func removeAvatar() { try? FileManager.default.removeItem(at: avatarURL); avatar = nil }
+    func removeCover() { try? FileManager.default.removeItem(at: coverURL); cover = nil }
 
     private func save() {
         let e = JSONEncoder(); e.dateEncodingStrategy = .millisecondsSince1970
@@ -184,6 +191,10 @@ struct ProfileTab: View {
     @ObservedObject var store: ProfileStore
     @ObservedObject var account: AccountStore
     @State private var pick: PhotosPickerItem?
+    @State private var pickCover: PhotosPickerItem?
+    @State private var pickAvatarOn = false
+    @State private var pickCoverOn = false
+    @State private var cropReq: CropRequest?
     @State private var open: ProfilePost?
     @State private var editing: ProfilePost?
     @EnvironmentObject var model: AppModel
@@ -201,8 +212,12 @@ struct ProfileTab: View {
     @State private var pending = 0
     @AppStorage("profFilter") private var filter = "all"   // all · sport · drive
 
+    private var hasDrive: Bool { store.posts.contains { ActType(rawValue: $0.type)?.kind.group == .drive } }
+    private var hasSport: Bool { store.posts.contains { ActType(rawValue: $0.type)?.kind.group != .drive } }
+    /// Yalnızca iki tür de varsa süzgeç gösterilir ve uygulanır
+    private var mixed: Bool { hasDrive && hasSport }
     private func inFilter(_ t: String) -> Bool {
-        guard filter != "all" else { return true }
+        guard mixed, filter != "all" else { return true }
         return (ActType(rawValue: t)?.kind.group == .drive) == (filter == "drive")
     }
     private var shownActs: [Activity] { act.activities.filter { inFilter($0.type.rawValue) } }
@@ -218,7 +233,7 @@ struct ProfileTab: View {
                 header
                 actions
                 
-                Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
+                if mixed { PillTabs(selection: $filter, options: [("all", L("Hepsi")), ("sport", L("Spor")), ("drive", L("Sürüş"))]) }
                 galleryTabs
                 gallery
             }
@@ -252,13 +267,28 @@ struct ProfileTab: View {
         .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() }; model.refreshSocialBadge() }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account, store: store).modifier(AppearanceScheme()) }
         .sheet(item: $listKind, onDismiss: { Task { await reloadSocial() } }) { k in FollowListSheet(account: account, kind: k.rawValue).modifier(AppearanceScheme()) }
+        .photosPicker(isPresented: $pickAvatarOn, selection: $pick, matching: .images)
+        .photosPicker(isPresented: $pickCoverOn, selection: $pickCover, matching: .images)
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) {
-                    await MainActor.run { store.setAvatar(img) }
-                }
+                let img = await loadPickedImage(item)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                await MainActor.run { pick = nil; if let img { cropReq = CropRequest(image: img, kind: .avatar) } }
             }
+        }
+        .onChange(of: pickCover) { _, item in
+            guard let item else { return }
+            Task {
+                let img = await loadPickedImage(item)
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                await MainActor.run { pickCover = nil; if let img { cropReq = CropRequest(image: img, kind: .cover) } }
+            }
+        }
+        .sheet(item: $cropReq) { r in
+            ImageCropSheet(image: r.image, aspect: r.kind == .avatar ? 1 : 2.5, circle: r.kind == .avatar, outWidth: r.kind == .avatar ? 512 : 1200) { out in
+                if r.kind == .avatar { store.setAvatar(out) } else { store.setCover(out) }
+            }.modifier(AppearanceScheme())
         }
     }
 
@@ -297,56 +327,56 @@ struct ProfileTab: View {
         }.accessibilityLabel(label)
     }
 
+    private var displayName: String { account.profile?.display_name ?? (store.name.isEmpty ? L("Profil") : store.name) }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 20) {
-                ZStack(alignment: .bottomTrailing) {
-                    Button { showAvatar = true } label: {
-                        Group {
-                            if let a = store.avatar { Image(uiImage: a).resizable().scaledToFill() }
-                            else { Image(systemName: "person.fill").font(.system(size: 34)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card) }
-                        }
-                        .frame(width: 72, height: 72).clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: account.profile?.color ?? "#3A3A3C"), lineWidth: 3).padding(-4))
-                    }.buttonStyle(.plain).accessibilityLabel(L("Profil fotoğrafını büyüt"))
-                    PhotosPicker(selection: $pick, matching: .images) {
-                        Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAcc)
-                            .frame(width: 26, height: 26).background(Theme.acc, in: Circle()).overlay(Circle().stroke(Theme.bg, lineWidth: 3))
-                    }.accessibilityLabel(L("Profil fotoğrafını değiştir"))
-                }
-                HStack(spacing: 0) {
-                    statColumn("\(publicCount)", L("gönderi"), nil)
-                    statColumn(signedProfile ? "\(sum?.followers ?? 0)" : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
-                    statColumn(signedProfile ? "\(sum?.following ?? 0)" : "–", L("takip")) { if signedProfile { listKind = .following } }
-                }
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            ProfileHero(cover: store.cover, avatar: store.avatar, name: displayName, color: account.profile?.color ?? "#6B7280",
+                        onAvatarTap: { showAvatar = true },
+                        stats: {
+                            HStack(spacing: 0) {
+                                statColumn("\(publicCount)", L("gönderi"), nil)
+                                statDivider
+                                statColumn(signedProfile ? "\(sum?.followers ?? 0)" : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
+                                statDivider
+                                statColumn(signedProfile ? "\(sum?.following ?? 0)" : "–", L("takip")) { if signedProfile { listKind = .following } }
+                            }
+                        },
+                        coverMenu: { photoMenu(cover: true) }, avatarMenu: { photoMenu(cover: false) })
             VStack(alignment: .leading, spacing: 4) {
-                if let n = account.profile?.display_name { Text(n).font(.headline).foregroundStyle(Theme.text) }
+                if account.profile != nil { Text(displayName).font(.title3.weight(.bold)).foregroundStyle(Theme.text) }
                 else {
                     Button { nameDraft = store.name; askName = true } label: {
                         HStack(spacing: 6) {
-                            Text(store.name.isEmpty ? L("Adını yaz") : store.name).font(.headline).foregroundStyle(store.name.isEmpty ? Theme.text3 : Theme.text)
+                            Text(store.name.isEmpty ? L("Adını yaz") : store.name).font(.title3.weight(.bold)).foregroundStyle(store.name.isEmpty ? Theme.text3 : Theme.text)
                             Image(systemName: "pencil").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
                         }
                     }.buttonStyle(.plain)
                 }
-                if let b = account.profile?.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
-                HStack(spacing: 6) {
-                    Text("\(shownActs.count) aktivite · \(Fmt.num(totalKm, 0)) \(Units.distUnit)").font(.footnote).foregroundStyle(Theme.text2)
-                    if let p = account.profile {
-                        Text("·").foregroundStyle(Theme.text3)
-                        Image(systemName: p.visibility == "open" ? "globe" : "lock.fill").font(.caption2).foregroundStyle(Theme.text2)
-                        Text(p.visibility == "open" ? L("Açık profil") : L("Kapalı profil")).font(.footnote).foregroundStyle(Theme.text2)
-                    }
+                if let b = account.profile?.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true) }
+                if let p = account.profile {
+                    Label(p.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: p.visibility == "open" ? "globe" : "lock.fill")
+                        .font(.footnote).foregroundStyle(Theme.text3).padding(.top, 2)
                 }
-            }
+            }.padding(.horizontal, 4)
         }
+    }
+    private var statDivider: some View { Rectangle().fill(Theme.text3.opacity(0.25)).frame(width: 1, height: 22) }
+
+    private func photoMenu(cover: Bool) -> some View {
+        Menu {
+            Button { if cover { pickCoverOn = true } else { pickAvatarOn = true } } label: { Label(L("Fotoğraf seç"), systemImage: "photo") }
+            if (cover ? store.cover : store.avatar) != nil {
+                Button(role: .destructive) { if cover { store.removeCover() } else { store.removeAvatar() } } label: { Label(L("Kaldır"), systemImage: "trash") }
+            }
+        } label: { CameraBadge(size: cover ? 30 : 24) }
+        .accessibilityLabel(cover ? L("Kapak fotoğrafını değiştir") : L("Profil fotoğrafını değiştir"))
     }
     private func statColumn(_ v: String, _ l: String, _ tap: (() -> Void)?) -> some View {
         Button { tap?() } label: {
             VStack(spacing: 2) {
                 Text(v).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
-                Text(l).font(.caption).foregroundStyle(Theme.text2)
+                Text(l).font(.caption).foregroundStyle(Theme.text2).lineLimit(1)
             }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain).disabled(tap == nil)
     }

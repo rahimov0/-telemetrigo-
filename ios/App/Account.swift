@@ -64,6 +64,7 @@ private enum Keychain {
     private var nonce = ""
 
     init() {
+        MediaSigner.shared.account = self
         if let d = Keychain.read(), let s = try? JSONDecoder().decode(AuthSession.self, from: d) {
             session = s; signedIn = true
             Task { await loadProfile() }
@@ -161,14 +162,8 @@ private enum Keychain {
 
     /// Verilen çözünürlük-7 üst hücrelerindeki başkalarının hücreleri (engelliler sunucuda zaten görünmez)
     func fetchOthers(parents: [UInt64]) async -> [OtherCell] {
-        guard session != nil, !parents.isEmpty, let tok = await validToken() else { return [] }
-        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/cell_owners"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "select", value: "cell,owner,shield_until,enclosed,profiles(display_name,map_label,color,visibility)"),
-                        URLQueryItem(name: "parent", value: "in.(" + parents.map { String(Int64(bitPattern: $0)) }.joined(separator: ",") + ")"),
-                        URLQueryItem(name: "limit", value: "6000")]
-        var req = URLRequest(url: c.url!); apply(&req, tok)
-        guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return [] }
-        return (try? JSONDecoder().decode([OtherCell].self, from: d)) ?? []
+        guard session != nil, !parents.isEmpty else { return [] }
+        return await call("rest/v1/rpc/map_cells", ["parents": parents.map { Int64(bitPattern: $0) }], as: [OtherCell].self) ?? []
     }
     /// nil: takip etmiyorsun, "pending": onay bekliyor, "accepted": takip ediyorsun
     func followStatus(_ uid: String) async -> String? {
@@ -233,7 +228,7 @@ private enum Keychain {
         guard let tok = await validToken() else { return false }
         busy = true; defer { busy = false }
         // Önce yüklenmiş gönderi dosyaları silinir (hesap silinince dosyalar sahipsiz kalmasın)
-        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) }; await deleteAvatar() }
+        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) }; await deleteAvatar(); await deleteMedia("a"); await deleteMedia("c") }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/delete_account")); req.httpMethod = "POST"; apply(&req, tok)
         req.httpBody = Data("{}".utf8)
         guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else {
@@ -671,9 +666,9 @@ extension AccountStore {
     static func thumbPath(_ path: String) -> String { (path as NSString).deletingPathExtension + "_t.jpg" }
 
     /// Birçok görsel için tek istekle 1 saatlik imzalı adresler
-    func signedURLs(_ paths: [String]) async -> [String: URL] {
+    func signedURLs(_ paths: [String], bucket: String = "posts") async -> [String: URL] {
         struct Item: Decodable { let path: String?; let signedURL: String? }
-        guard !paths.isEmpty, let r = await call("storage/v1/object/sign/posts", ["expiresIn": 3600, "paths": paths], as: [Item].self) else { return [:] }
+        guard !paths.isEmpty, let r = await call("storage/v1/object/sign/\(bucket)", ["expiresIn": 3600, "paths": paths], as: [Item].self) else { return [:] }
         var out: [String: URL] = [:]
         for i in r { if let p = i.path, let s = i.signedURL, let u = URL(string: Backend.url.absoluteString + "/storage/v1" + s) { out[p] = u } }
         return out
@@ -770,7 +765,27 @@ struct NotifItem: Decodable, Identifiable, Hashable {
 
 extension AccountStore {
     /// Herkese açık profil resmi adresi (kapalı profillerde de görünür, Instagram gibi)
-    static func avatarURL(_ uid: String) -> URL { URL(string: Backend.url.absoluteString + "/storage/v1/object/public/avatars/\(uid.lowercased())/a.jpg")! }
+    /// Profil medyası (özel kova): `kind` a = profil fotoğrafı, c = kapak
+    static func mediaPath(_ uid: String, _ kind: String) -> String { uid.lowercased() + "/" + kind + ".jpg" }
+
+    @discardableResult func uploadMedia(_ kind: String, jpeg: Data) async -> Bool {
+        guard let tok = await validToken(), let me = userIdValue, jpeg.count < 1_400_000 else { return false }
+        var up = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/profile-media/\(Self.mediaPath(me, kind))")); up.httpMethod = "POST"
+        up.setValue(Backend.key, forHTTPHeaderField: "apikey"); up.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        up.setValue("image/jpeg", forHTTPHeaderField: "Content-Type"); up.setValue("true", forHTTPHeaderField: "x-upsert")
+        guard let (_, r) = try? await URLSession.shared.upload(for: up, from: jpeg) else { return false }
+        let ok = (r as? HTTPURLResponse)?.statusCode ?? 0 < 300
+        if ok { MediaSigner.shared.forget(me, kind) }
+        return ok
+    }
+    func deleteMedia(_ kind: String) async {
+        guard let tok = await validToken(), let me = userIdValue else { return }
+        var del = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/profile-media/\(Self.mediaPath(me, kind))")); del.httpMethod = "DELETE"
+        del.setValue(Backend.key, forHTTPHeaderField: "apikey"); del.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        _ = try? await URLSession.shared.data(for: del)
+        MediaSigner.shared.forget(me, kind)
+    }
+    func signMedia(_ paths: [String]) async -> [String: URL] { await signedURLs(paths, bucket: "profile-media") }
 
     @discardableResult func uploadAvatar(_ jpeg: Data) async -> Bool {
         guard let tok = await validToken(), let me = userIdValue?.lowercased(), jpeg.count < 1_900_000 else { return false }

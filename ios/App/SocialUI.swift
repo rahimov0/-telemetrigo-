@@ -16,23 +16,139 @@ func paceText(_ secPerKm: Int) -> String {
     return String(format: "%d:%02d", s / 60, s % 60) + " " + Units.paceUnit
 }
 
-/// Profil resmi: sunucudaki herkese açık resim, yoksa renkli baş harf
+/// Özel kovadaki profil medyası için kısa ömürlü imzalı adresleri önbellekler
+@MainActor final class MediaSigner {
+    static let shared = MediaSigner()
+    weak var account: AccountStore?
+    private var cache: [String: (url: URL, until: Date)] = [:]
+    func url(uid: String, kind: String) async -> URL? {
+        let p = AccountStore.mediaPath(uid, kind)
+        if let c = cache[p], c.until > Date() { return c.url }
+        guard let a = account, let u = await a.signMedia([p])[p] else { return nil }
+        cache[p] = (u, Date().addingTimeInterval(600))
+        return u
+    }
+    func forget(_ uid: String, _ kind: String) { cache[AccountStore.mediaPath(uid, kind)] = nil }
+}
+
+/// Profil resmi: sunucudaki resim (izin varsa), yoksa renkli baş harf
 struct AvatarView: View {
     let uid: String?
     let name: String
     let color: String
     var size: CGFloat = 44
+    @State private var url: URL?
+    init(uid: String?, name: String, color: String, size: CGFloat = 44) { self.uid = uid; self.name = name; self.color = color; self.size = size }
     var body: some View {
         ZStack {
-            Circle().fill(Color(hex: color))
-            Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
-            if let uid {
-                AsyncImage(url: AccountStore.avatarURL(uid)) { phase in
+            Circle().fill(Color(hex: color).opacity(0.9))
+            Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.white)
+            if let url {
+                AsyncImage(url: url) { phase in
                     if let img = phase.image { img.resizable().scaledToFill() }
                 }
             }
         }
         .frame(width: size, height: size).clipShape(Circle())
+        .task(id: uid) { if let uid { url = await MediaSigner.shared.url(uid: uid, kind: "a") } else { url = nil } }
+    }
+}
+
+/// Sade, kapsül biçimli sekme seçici
+struct PillTabs<V: Hashable>: View {
+    @Binding var selection: V
+    let options: [(V, String)]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                let on = selection == o.0
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.easeOut(duration: 0.18)) { selection = o.0 }
+                } label: {
+                    Text(o.1).font(.subheadline.weight(on ? .semibold : .medium)).foregroundStyle(on ? Theme.text : Theme.text2)
+                        .frame(maxWidth: .infinity).frame(height: 34)
+                        .background(on ? Theme.card2 : Color.clear, in: Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(3).background(Theme.card, in: Capsule())
+    }
+}
+
+/// Profil üst bölümü: kapak, üstüne binen profil fotoğrafı ve yanında sayılar. Kendi ve başkasının profilinde ortak.
+struct ProfileHero<Stats: View, CoverMenu: View, AvatarMenu: View>: View {
+    var cover: UIImage? = nil
+    var coverUID: String? = nil
+    var avatar: UIImage? = nil
+    var avatarUID: String? = nil
+    let name: String
+    let color: String
+    var onAvatarTap: () -> Void
+    @ViewBuilder var stats: () -> Stats
+    @ViewBuilder var coverMenu: () -> CoverMenu
+    @ViewBuilder var avatarMenu: () -> AvatarMenu
+    @State private var coverURL: URL?
+    private let avatarSize: CGFloat = 84
+
+    init(cover: UIImage? = nil, coverUID: String? = nil, avatar: UIImage? = nil, avatarUID: String? = nil, name: String, color: String,
+         onAvatarTap: @escaping () -> Void, @ViewBuilder stats: @escaping () -> Stats,
+         @ViewBuilder coverMenu: @escaping () -> CoverMenu, @ViewBuilder avatarMenu: @escaping () -> AvatarMenu) {
+        self.cover = cover; self.coverUID = coverUID; self.avatar = avatar; self.avatarUID = avatarUID; self.name = name; self.color = color
+        self.onAvatarTap = onAvatarTap; self.stats = stats; self.coverMenu = coverMenu; self.avatarMenu = avatarMenu
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            coverView
+            HStack(alignment: .top, spacing: 8) {
+                ZStack(alignment: .bottomTrailing) {
+                    Button(action: onAvatarTap) {
+                        Group {
+                            if let avatar { Image(uiImage: avatar).resizable().scaledToFill().frame(width: avatarSize, height: avatarSize).clipShape(Circle()) }
+                            else { AvatarView(uid: avatarUID, name: name, color: color, size: avatarSize) }
+                        }
+                        .overlay(Circle().stroke(Theme.bg, lineWidth: 4).padding(-2))
+                    }.buttonStyle(.plain).accessibilityLabel(L("Profil fotoğrafını büyüt"))
+                    avatarMenu().offset(x: 3, y: 3)
+                }
+                .padding(.leading, 14).offset(y: -avatarSize * 0.48).padding(.bottom, -avatarSize * 0.48)
+                stats().padding(.top, 12).padding(.trailing, 6)
+            }
+        }
+    }
+
+    private var coverView: some View {
+        Color.clear.aspectRatio(2.5, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    LinearGradient(colors: [Color(hex: color).opacity(0.30), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if let cover { Image(uiImage: cover).resizable().scaledToFill() }
+                    else if let coverURL { AsyncImage(url: coverURL) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
+                }
+            }
+            .overlay(alignment: .topTrailing) { coverMenu().padding(10) }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
+            .task(id: coverUID) { if let u = coverUID { coverURL = await MediaSigner.shared.url(uid: u, kind: "c") } else { coverURL = nil } }
+    }
+}
+
+extension ProfileHero where CoverMenu == EmptyView, AvatarMenu == EmptyView {
+    init(cover: UIImage? = nil, coverUID: String? = nil, avatar: UIImage? = nil, avatarUID: String? = nil, name: String, color: String,
+         onAvatarTap: @escaping () -> Void, @ViewBuilder stats: @escaping () -> Stats) {
+        self.init(cover: cover, coverUID: coverUID, avatar: avatar, avatarUID: avatarUID, name: name, color: color, onAvatarTap: onAvatarTap,
+                  stats: stats, coverMenu: { EmptyView() }, avatarMenu: { EmptyView() })
+    }
+}
+
+/// Fotoğraf değiştirme düğmesi: küçük, köşede
+struct CameraBadge: View {
+    var size: CGFloat = 24
+    var body: some View {
+        Image(systemName: "camera.fill").font(.system(size: size * 0.46, weight: .bold)).foregroundStyle(Theme.text)
+            .frame(width: size, height: size).background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
     }
 }
 
@@ -219,6 +335,7 @@ struct AvatarViewer: View {
     let color: String
     var pick: Binding<PhotosPickerItem?>?
     @Environment(\.dismiss) private var dismiss
+    @State private var remote: URL?
 
     var body: some View {
         ZStack {
@@ -229,7 +346,7 @@ struct AvatarViewer: View {
                     Circle().fill(Color(hex: color))
                     Text(String(name.prefix(1)).uppercased()).font(.system(size: 120, weight: .bold)).foregroundStyle(.white)
                     if let local { Image(uiImage: local).resizable().scaledToFill() }
-                    else if let uid { AsyncImage(url: AccountStore.avatarURL(uid)) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
+                    else if let url = remote { AsyncImage(url: url) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
                 }
                 .frame(width: UIScreen.main.bounds.width - 40, height: UIScreen.main.bounds.width - 40).clipShape(Circle())
                 if let pick {
@@ -251,6 +368,7 @@ struct AvatarViewer: View {
                 Spacer()
             }
         }
+        .task { if local == nil, let uid { remote = await MediaSigner.shared.url(uid: uid, kind: "a") } }
         .onChange(of: pick?.wrappedValue) { _, v in if v != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { dismiss() } } }
     }
 }

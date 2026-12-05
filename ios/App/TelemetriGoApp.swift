@@ -77,9 +77,9 @@ final class AppModel: ObservableObject {
         // Herkese açık hücreler değişince ya da hesap hazır olunca sunucuyla eşitle
         let profilePub = MainActor.assumeIsolated { account.$profile }
         // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar
-        Publishers.CombineLatest3(profile.$posts, profile.$avatar, profilePub)
+        Publishers.CombineLatest4(profile.$posts, profile.$avatar, profile.$cover, profilePub)
             .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
-            .sink { [weak self] _, _, _ in
+            .sink { [weak self] _, _, _, _ in
                 guard let self else { return }
                 Task { @MainActor in
                     await self.postSyncer.run(store: self.profile, account: self.account) { [weak self] id in

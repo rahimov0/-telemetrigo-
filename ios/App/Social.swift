@@ -79,10 +79,7 @@ struct FollowListSheet: View {
                 SheetCloseButton { dismiss() }
             }
             if kind != "requests" {
-                Picker("", selection: $kind) {
-                    Text(L("Takipçiler")).tag("followers")
-                    Text(L("Takip edilenler")).tag("following")
-                }.pickerStyle(.segmented)
+                PillTabs(selection: $kind, options: [("followers", L("Takipçiler")), ("following", L("Takip edilenler"))])
             }
             ScrollView {
                 LazyVStack(spacing: 8) {
@@ -255,27 +252,24 @@ struct PlayerProfileView: View {
     }
 
     private func header(_ s: PlayerSummary) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 18) {
-                Button { if s.map_label == "name" || isMe { showAvatar = true } } label: {
-                    AvatarView(uid: s.map_label == "name" ? uid : nil, name: shownName, color: s.color, size: 72)
-                        .overlay(Circle().stroke(Color(hex: s.color), lineWidth: 3).padding(-4))
-                }.buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: 10) {
+            ProfileHero(coverUID: uid, avatarUID: uid, name: shownName, color: s.color, onAvatarTap: { showAvatar = true }) {
                 HStack(spacing: 0) {
-                    stat(s.posts, L("gönderi")); stat(s.followers, L("takipçi")); stat(s.following, L("takip"))
+                    stat(s.posts, L("gönderi")); divider; stat(s.followers, L("takipçi")); divider; stat(s.following, L("takip"))
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(shownName).font(.headline).foregroundStyle(Theme.text)
-                    Image(systemName: s.visibility == "open" ? "globe" : "lock.fill").font(.caption2).foregroundStyle(Theme.text3)
-                }
+                Text(shownName).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 if let u = s.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(Theme.text2) }
-                if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
-                Label(LF("%d alan", s.cells), systemImage: "hexagon.fill").font(.footnote).foregroundStyle(Theme.text2)
-            }
+                if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true).padding(.top, 2) }
+                HStack(spacing: 12) {
+                    Label(s.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: s.visibility == "open" ? "globe" : "lock.fill")
+                    Label(LF("%d alan", s.cells), systemImage: "hexagon.fill")
+                }.font(.footnote).foregroundStyle(Theme.text3).padding(.top, 2)
+            }.padding(.horizontal, 4)
         }
     }
+    private var divider: some View { Rectangle().fill(Theme.text3.opacity(0.25)).frame(width: 1, height: 22) }
 
     @ViewBuilder private func followButton(_ s: PlayerSummary) -> some View {
         Button {
@@ -306,7 +300,7 @@ struct PlayerProfileView: View {
     }
 
     private func stat(_ n: Int, _ l: String) -> some View {
-        VStack(spacing: 1) { Text("\(n)").font(.headline.weight(.bold)).foregroundStyle(Theme.text); Text(l).font(.caption).foregroundStyle(Theme.text2) }.frame(maxWidth: .infinity)
+        VStack(spacing: 1) { Text("\(n)").font(.headline.weight(.bold)).foregroundStyle(Theme.text); Text(l).font(.caption).foregroundStyle(Theme.text2).lineLimit(1) }.frame(maxWidth: .infinity)
     }
 
     private func reload() async {

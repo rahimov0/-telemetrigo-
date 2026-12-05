@@ -1,0 +1,12 @@
+{
+  "data" : [ ],
+  "links" : {
+    "self" : "https://api.appstoreconnect.apple.com/v1/apps/6835751945/betaFeedbackCrashSubmissions?sort=-createdDate&limit=10"
+  },
+  "meta" : {
+    "paging" : {
+      "total" : 0,
+      "limit" : 10
+    }
+  }
+}

@@ -134,15 +134,15 @@ final class AppModel: ObservableObject {
     /// Sezon 1 başlangıcı (2026-11-29): öncesindeki aktiviteler sikke vermez
     static let seasonStart = Date(timeIntervalSince1970: 1_795_910_400)
     func awardCoins() {
-        guard account.signedIn, account.profile != nil, !coinBusy else { return }
-        var done = Set(UserDefaults.standard.stringArray(forKey: "coinDone") ?? [])
-        let todo = activity.activities.filter { a in
-            a.end != nil && a.manual != true && a.start >= Self.seasonStart && !done.contains(a.id)
-                && [.walk, .run, .hike, .bike].contains(a.type.kind)
-        }
-        guard !todo.isEmpty else { return }
-        coinBusy = true
         Task { @MainActor in
+            guard account.signedIn, account.profile != nil, !coinBusy else { return }
+            var done = Set(UserDefaults.standard.stringArray(forKey: "coinDone") ?? [])
+            let todo = activity.activities.filter { a in
+                a.end != nil && a.manual != true && a.start >= Self.seasonStart && !done.contains(a.id)
+                    && [.walk, .run, .hike, .bike].contains(a.type.kind)
+            }
+            guard !todo.isEmpty else { return }
+            coinBusy = true
             defer { coinBusy = false }
             for a in todo.prefix(20) {
                 // En az 3 sn aralıklı noktalar (rota biçimi korunur, istek küçük kalır)

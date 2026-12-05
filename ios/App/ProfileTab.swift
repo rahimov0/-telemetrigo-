@@ -235,7 +235,7 @@ struct ProfileTab: View {
         (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 54
     }
 
-    var body: some View {
+    private var scroller: some View {
         ScrollView {
             VStack(spacing: 18) {
                 header
@@ -250,7 +250,11 @@ struct ProfileTab: View {
         }
         .modifier(QAIgnore(on: !QA.has("-qaNoIgnore")))
         .modifier(QARefresh(on: !QA.has("-qaNoRefresh")) { await account.loadProfile(); await reloadSocial() })
-        .background(Theme.bg.ignoresSafeArea())
+            .background(Theme.bg.ignoresSafeArea())
+    }
+
+    var body: some View {
+        scroller
         .sheet(item: $open) { p in
             PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
                 open = nil

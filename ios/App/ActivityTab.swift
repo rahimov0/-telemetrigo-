@@ -1390,7 +1390,7 @@ struct ActivityWeb: UIViewRepresentable {
         payload["kcal"] = kcal.map { Int($0.rounded()) } ?? NSNull()
         if let manual { payload["manual"] = manual }
         if let restore { payload["restore"] = restore }
-        if let d = try? JSONSerialization.data(withJSONObject: payload), let j = String(data: d, encoding: .utf8) {
+        if let d = safeJSON(payload), let j = String(data: d, encoding: .utf8) {
             cfg.userContentController.addUserScript(WKUserScript(source: "window.__TG_PENDING = \(j);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let wv = WKWebView(frame: .zero, configuration: cfg)

@@ -22,7 +22,7 @@ extension VideoTab {
             if a.manual == true { d["manual"] = ["dist": a.distance, "moving": a.moving]; d["steps"] = NSNull(); d["kcal"] = a.kcalManual.map { Int($0.rounded()) } ?? NSNull() }
             return d
         }
-        guard let d = try? JSONSerialization.data(withJSONObject: list), let s = String(data: d, encoding: .utf8) else { return "[]" }
+        guard let d = safeJSON(list), let s = String(data: d, encoding: .utf8) else { return "[]" }
         return s
     }
 }
@@ -78,7 +78,7 @@ struct WebView: UIViewRepresentable {
         /// GPX'i web uygulamasına ver (sayfa yüklenmediyse yüklenince)
         func deliver(_ p: (name: String, text: String)) {
             guard loaded, let web else { queued = p; return }
-            guard let data = try? JSONSerialization.data(withJSONObject: ["name": p.name, "gpx": p.text]),
+            guard let data = safeJSON(["name": p.name, "gpx": p.text]),
                   let json = String(data: data, encoding: .utf8) else { return }
             web.evaluateJavaScript("window.TelemetriGo && window.TelemetriGo.receiveGpx(\(json));")
         }

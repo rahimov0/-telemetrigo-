@@ -112,7 +112,7 @@ final class ProfileStore: ObservableObject {
         var d: [String: Any] = [:]
         if let state { d["state"] = state }
         if let photo { d["photo"] = photo }
-        if let data = try? JSONSerialization.data(withJSONObject: d) { try? data.write(to: editURL(id), options: .atomic) }
+        if let data = safeJSON(d) { try? data.write(to: editURL(id), options: .atomic) }
     }
     func editData(_ id: String) -> [String: Any]? {
         guard let data = try? Data(contentsOf: editURL(id)) else { return nil }

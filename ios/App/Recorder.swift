@@ -116,7 +116,7 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             "t": l.timestamp.timeIntervalSince1970, "la": l.coordinate.latitude, "lo": l.coordinate.longitude,
             "al": l.verticalAccuracy >= 0 ? l.altitude : nil, "ha": l.horizontalAccuracy, "va": l.verticalAccuracy >= 0 ? l.verticalAccuracy : nil,
             "sp": l.speed >= 0 ? l.speed : nil, "sa": l.speedAccuracy >= 0 ? l.speedAccuracy : nil, "co": l.course >= 0 ? l.course : nil]
-        if let d = try? JSONSerialization.data(withJSONObject: row.compactMapValues { $0 }) { h.write(d); h.write(Data([0x0A])) }
+        if let d = safeJSON(row.compactMapValues { $0 }) { h.write(d); h.write(Data([0x0A])) }
         current = s
         if s.points % 10 == 0 { saveMeta(s) }
     }

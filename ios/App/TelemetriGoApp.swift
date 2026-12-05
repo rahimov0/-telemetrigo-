@@ -147,7 +147,7 @@ final class AppModel: ObservableObject {
             for a in todo.prefix(20) {
                 // En az 3 sn aralıklı noktalar (rota biçimi korunur, istek küçük kalır)
                 var pts: [[Double]] = [], last = -1.0
-                for p in activity.readPoints(a.id) where p.t - last >= 3 { pts.append([p.t, p.la, p.lo]); last = p.t }
+                for p in activity.readPoints(a.id) where p.t - last >= 3 && p.t.isFinite && p.la.isFinite && p.lo.isFinite { pts.append([p.t, p.la, p.lo]); last = p.t }
                 if await account.award(id: a.id, kind: a.type.kind.rawValue, points: pts) {
                     done.insert(a.id); UserDefaults.standard.set(Array(done), forKey: "coinDone")
                 }

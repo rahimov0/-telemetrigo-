@@ -162,7 +162,7 @@ private enum Keychain {
         // Sunucu işlevi doğrular (hız, süre, geçerli hücre), kuşatmayı hesaplar ve sahipliği günceller
         var req = URLRequest(url: Backend.url.appendingPathComponent("functions/v1/sync-cells")); req.httpMethod = "POST"; apply(&req, tok)
         req.timeoutInterval = 60
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["activities": acts.map { ["id": $0.id, "cells": $0.cells] as [String: Any] }])
+        req.httpBody = safeJSON(["activities": acts.map { ["id": $0.id, "cells": $0.cells] as [String: Any] }])
         guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
         lastSig = sig
         if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
@@ -224,7 +224,7 @@ private enum Keychain {
     private func mutate(_ path: String, _ body: [String: String]) async -> Bool {
         guard let tok = await validToken() else { return false }
         var req = URLRequest(url: Backend.url.appendingPathComponent(path)); req.httpMethod = "POST"; apply(&req, tok)
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req.httpBody = safeJSON(body)
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
     }
@@ -256,7 +256,7 @@ private enum Keychain {
         if acceptTerms && profile?.accepted_terms_at == nil { body["accepted_terms_at"] = ISO8601DateFormatter().string(from: Date()) }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/profiles")); req.httpMethod = "POST"; apply(&req, tok)
         req.setValue("resolution=merge-duplicates,return=representation", forHTTPHeaderField: "Prefer")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req.httpBody = safeJSON(body)
         guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300,
               let arr = try? JSONDecoder().decode([AccountProfile].self, from: d), let p = arr.first else {
             error = L("Profil kaydedilemedi. Ad 2–24 karakter olmalı."); return false
@@ -288,7 +288,8 @@ private enum Keychain {
         if parts.count > 1 { c.query = parts[1] }
         var req = URLRequest(url: c.url!); req.httpMethod = "POST"
         req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        guard let b = safeJSON(body) else { throw NSError(domain: "auth", code: -1) }
+        req.httpBody = b
         let (d, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { throw NSError(domain: "auth", code: (resp as? HTTPURLResponse)?.statusCode ?? 0) }
         return d
@@ -670,7 +671,7 @@ extension AccountStore {
         var req = URLRequest(url: Backend.url.appendingPathComponent(path)); req.httpMethod = "POST"
         req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req.httpBody = safeJSON(body)
         guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
     }
@@ -698,7 +699,7 @@ extension AccountStore {
         var req = URLRequest(url: c.url!); req.httpMethod = accept ? "PATCH" : "DELETE"
         req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if accept { req.httpBody = try? JSONSerialization.data(withJSONObject: ["status": "accepted"]) }
+        if accept { req.httpBody = safeJSON(["status": "accepted"]) }
         guard let (_, r) = try? await URLSession.shared.data(for: req) else { return false }
         return (r as? HTTPURLResponse)?.statusCode ?? 0 < 300
     }
@@ -747,7 +748,7 @@ extension AccountStore {
         var row: [String: Any] = ["user_id": me, "kind": "photo", "media_path": path, "caption": String(caption.prefix(300)), "activity_kind": activityKind]
         if let d = distanceKm, d.isFinite, d >= 0, d < 5000 { row["distance_km"] = (d * 1000).rounded() / 1000 }
         if let t = durationS, t > 0, t < 7 * 86400 { row["duration_s"] = t }
-        ins.httpBody = try? JSONSerialization.data(withJSONObject: row)
+        ins.httpBody = safeJSON(row)
         guard let (d, r2) = try? await URLSession.shared.data(for: ins), (r2 as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
         return (try? JSONDecoder().decode([Row].self, from: d))?.first?.id
     }
@@ -765,7 +766,7 @@ extension AccountStore {
               let path = rows.first?["media_path"] else { return }
         var del = req(Backend.url.appendingPathComponent("storage/v1/object/posts"), "DELETE")
         del.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        del.httpBody = try? JSONSerialization.data(withJSONObject: ["prefixes": [path, Self.thumbPath(path)]])
+        del.httpBody = safeJSON(["prefixes": [path, Self.thumbPath(path)]])
         _ = try? await URLSession.shared.data(for: del)
     }
     var canPost: Bool { profile != nil }
@@ -793,7 +794,7 @@ extension AccountStore {
         var req = URLRequest(url: Backend.url.appendingPathComponent(path)); req.httpMethod = "POST"
         req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req.httpBody = safeJSON(body)
         guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
     }
@@ -843,7 +844,7 @@ extension AccountStore {
         let capped = Array(cells.prefix(40000))
         guard let tok = await validToken() else { return }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/set_personal_cells")); req.httpMethod = "POST"; apply(&req, tok)
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["cells": capped.map { $0.cell }, "grps": capped.map { $0.grp }])
+        req.httpBody = safeJSON(["cells": capped.map { Int($0.cell) }, "grps": capped.map { Int($0.grp) }])
         guard let (_, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
         UserDefaults.standard.set(sig, forKey: key)
     }
@@ -916,7 +917,7 @@ extension AccountStore {
         let t = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(150))
         var body: [String: Any] = [:]
         if t.isEmpty { body["bio"] = NSNull() } else { body["bio"] = t }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req.httpBody = safeJSON(body)
         guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return false }
         await loadProfile(); return true
     }
@@ -927,7 +928,7 @@ extension AccountStore {
         if on {
             var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/post_likes")); req.httpMethod = "POST"; apply(&req, tok)
             req.setValue("resolution=ignore-duplicates", forHTTPHeaderField: "Prefer")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: ["post_id": postId])
+            req.httpBody = safeJSON(["post_id": postId])
             guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
             return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
         }
@@ -944,7 +945,7 @@ extension AccountStore {
         var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "id", value: "eq.\(remoteId)")]
         var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["caption": String(text.prefix(300))])
+        req.httpBody = safeJSON(["caption": String(text.prefix(300))])
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
     }
@@ -955,7 +956,7 @@ extension AccountStore {
         var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "id", value: "eq.\(remoteId)")]
         var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["activity_kind": activityKind, "distance_km": km, "duration_s": sec])
+        req.httpBody = safeJSON(["activity_kind": activityKind, "distance_km": km, "duration_s": sec])
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
     }
@@ -974,7 +975,7 @@ extension AccountStore {
         var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "id", value: "eq.\(me)")]
         var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["username": u.lowercased()])
+        req.httpBody = safeJSON(["username": u.lowercased()])
         guard let (d, resp) = try? await URLSession.shared.data(for: req) else { return L("Bağlantı yok") }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code < 300 { await loadProfile(); return nil }

@@ -10,3 +10,10 @@ enum QA {
         return args[i + 1]
     }
 }
+
+/// JSON'a güvenli çevirme: geçersiz tür ya da NaN/sonsuz sayı varsa çökmek yerine nil döner
+/// (JSONSerialization bu durumda Swift hatası değil Objective-C istisnası atar ve uygulamayı kapatır).
+func safeJSON(_ o: Any) -> Data? {
+    guard JSONSerialization.isValidJSONObject(o) else { return nil }
+    return try? JSONSerialization.data(withJSONObject: o)
+}

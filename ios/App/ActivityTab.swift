@@ -765,6 +765,7 @@ struct ActivityCard: View {
 
 struct RecordScreen: View {
     @AppStorage("canShare") private var canShare = false
+    @AppStorage("exploreOn") private var exploreOn = false
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
@@ -782,7 +783,8 @@ struct RecordScreen: View {
     /// Haritanın arkasında gösterilecek Keşif katmanı: seçilen paylaşım moduna göre
     private var layerMode: ShareMode {
         let m = act.state == .idle ? act.nextShare : (act.current?.shareMode ?? act.nextShare)
-        return ExploreRules.clamp(m, act.type.kind)
+        let c = ExploreRules.clamp(m, act.type.kind)
+        return !exploreOn && c == .shared ? .personal : c   // ortak harita kapalıyken arkada kendi haritan
     }
     private func updateLayer() { layer.update(region: region, mode: layerMode, group: act.type.kind.group, store: model.explore, account: model.account) }
 
@@ -845,7 +847,7 @@ struct RecordScreen: View {
             if ExploreRules.eligible(act.type.kind) {
                 // Son karar: bu aktivitenin harita seçimini ters çevirerek bitir
                 let cur = act.current?.shareMode ?? act.nextShare
-                Button(cur == .off ? L("Bitir, Keşif haritasına da işle") : L("Bitir, haritaya işleme")) {
+                Button(cur == .off ? (exploreOn ? L("Bitir, Keşif haritasına da işle") : L("Bitir, profil haritasına da işle")) : L("Bitir, haritaya işleme")) {
                     act.current?.share = cur == .off ? .personal : .off
                     if let a = act.finish() { health.save(a, points: act.readPoints(a.id)); done(a) } else { done(nil) }
                 }
@@ -966,16 +968,16 @@ struct RecordScreen: View {
                 optionRow("speaker.wave.2.fill", L("Sesli bildirim"), L("Her kilometrede süre ve tempo söylenir")) { Toggle("", isOn: $act.voice).labelsHidden() }
                 if ExploreRules.eligible(act.type.kind) {
                     Divider().overlay(Theme.line).padding(.leading, 48)
-                    optionRow("hexagon.fill", L("Keşif haritası"), act.type.kind.group == .drive ? L("Gittiğin yerler yalnızca sana görünür") : L("Yürüdüğün yerler haritada açılır")) {
+                    optionRow("hexagon.fill", exploreOn ? L("Keşif haritası") : L("Profil haritası"), !exploreOn ? L("Gittiğin yerler profil haritanda görünür") : act.type.kind.group == .drive ? L("Gittiğin yerler yalnızca sana görünür") : L("Yürüdüğün yerler haritada açılır")) {
                         Menu {
                             Picker(L("Keşif haritası"), selection: Binding(get: { layerMode }, set: { act.nextShare = $0 })) {
-                                if canShare && ExploreRules.competes(act.type.kind) { Text(L("Herkese açık")).tag(ShareMode.shared) }
-                                Text(L("Sadece ben")).tag(ShareMode.personal)
+                                if canShare && exploreOn && ExploreRules.competes(act.type.kind) { Text(L("Herkese açık")).tag(ShareMode.shared) }
+                                Text(exploreOn ? L("Sadece ben") : L("Açık")).tag(ShareMode.personal)
                                 Text(L("Kapalı")).tag(ShareMode.off)
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Text(layerMode == .off ? L("Kapalı") : layerMode == .shared ? L("Herkese açık") : L("Sadece ben")).lineLimit(1)
+                                Text(layerMode == .off ? L("Kapalı") : layerMode == .shared ? L("Herkese açık") : (exploreOn ? L("Sadece ben") : L("Açık"))).lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
                             }
                             .font(.footnote.weight(.semibold)).foregroundStyle(layerMode == .off ? Theme.text2 : Theme.text)
@@ -1055,6 +1057,7 @@ struct Split: Identifiable { let id: Int; let len: Double; let time: Double; let
 
 struct ActivityDetail: View {
     @AppStorage("canShare") private var canShare = false
+    @AppStorage("exploreOn") private var exploreOn = false
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
@@ -1127,9 +1130,9 @@ struct ActivityDetail: View {
                     if isManual { Button { editManual = true } label: { Label(L("Düzenle"), systemImage: "pencil") } }
                     if !isManual { ShareLink(item: act.gpxURL(a)) { Label(L("GPX paylaş"), systemImage: "square.and.arrow.up") } }
                     if !isManual {
-                        Picker(L("Keşif haritası"), selection: Binding(get: { a.shareMode }, set: { act.setShare(a.id, to: $0) })) {
-                            if ExploreRules.competes(a.type.kind) && (canShare || a.shareMode == .shared) { Label(L("Herkese açık"), systemImage: "globe").tag(ShareMode.shared) }
-                            Label(L("Sadece ben"), systemImage: "map").tag(ShareMode.personal)
+                        Picker(exploreOn ? L("Keşif haritası") : L("Profil haritası"), selection: Binding(get: { a.shareMode == .shared && !exploreOn ? .personal : a.shareMode }, set: { act.setShare(a.id, to: $0) })) {
+                            if exploreOn && ExploreRules.competes(a.type.kind) && (canShare || a.shareMode == .shared) { Label(L("Herkese açık"), systemImage: "globe").tag(ShareMode.shared) }
+                            Label(exploreOn ? L("Sadece ben") : L("Açık"), systemImage: "map").tag(ShareMode.personal)
                             Label(L("Kapalı"), systemImage: "eye.slash").tag(ShareMode.off)
                         }
                     }

@@ -218,7 +218,7 @@ private enum Keychain {
     }
 
     func signOut() { clear() }
-    private func clear() { session = nil; signedIn = false; profile = nil; profileMissing = false; UserDefaults.standard.removeObject(forKey: "profileCache"); lastSig = 0; Keychain.delete() }
+    private func clear() { session = nil; signedIn = false; profile = nil; profileMissing = false; UserDefaults.standard.removeObject(forKey: "profileCache"); UserDefaults.standard.removeObject(forKey: "personalSig"); lastSig = 0; Keychain.delete() }
 
     // MARK: Profil
     func loadProfile() async {
@@ -818,6 +818,41 @@ extension AccountStore {
         if kind == "a" { await deleteAvatar() }   // eski kovadaki kopya da gitsin, yoksa başkalarına eski fotoğraf görünür
         MediaSigner.shared.forget(me, kind)
     }
+    /// Profil haritası: takipçilerin göreceği hücre kümesini sunucuya yazar (değişmediyse istek atılmaz)
+    func syncPersonal(_ cells: [(cell: Int64, grp: Int16)]) async {
+        guard signedIn, profile != nil, let me = userIdValue else { return }
+        // Kalıcı imza (Hasher her açılışta farklı tohum alır; FNV-1a sabittir): değişmediyse tekrar gönderilmez
+        var h: UInt64 = 0xcbf29ce484222325
+        func mix(_ v: UInt64) { h ^= v; h &*= 0x100000001b3 }
+        for b in me.utf8 { mix(UInt64(b)) }
+        for c in cells { mix(UInt64(bitPattern: c.cell)); mix(UInt64(c.grp)) }
+        let sig = String(h, radix: 16), key = "personalSig"
+        if UserDefaults.standard.string(forKey: key) == sig { return }
+        let capped = Array(cells.prefix(40000))
+        guard let tok = await validToken() else { return }
+        var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/set_personal_cells")); req.httpMethod = "POST"; apply(&req, tok)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["cells": capped.map { $0.cell }, "grps": capped.map { $0.grp }])
+        guard let (_, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
+        UserDefaults.standard.set(sig, forKey: key)
+    }
+    /// Başka birinin profil haritası (görme izni yoksa sunucu boş döner)
+    func personalCells(of uid: String) async -> [(cell: UInt64, grp: Int)] {
+        struct Row: Decodable { let cell: Int64; let grp: Int }
+        var out: [(cell: UInt64, grp: Int)] = []
+        // Sunucu tek yanıtta en çok 1000 satır verir: sayfa sayfa oku
+        for page in 0..<40 {
+            guard let tok = await validToken() else { break }
+            var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/personal_cells"), resolvingAgainstBaseURL: false)!
+            c.queryItems = [URLQueryItem(name: "user_id", value: "eq.\(uid)"), URLQueryItem(name: "select", value: "cell,grp"),
+                            URLQueryItem(name: "order", value: "grp,cell"), URLQueryItem(name: "offset", value: "\(page * 1000)"), URLQueryItem(name: "limit", value: "1000")]
+            var req = URLRequest(url: c.url!); apply(&req, tok)
+            guard let (d, _) = try? await URLSession.shared.data(for: req), let rows = try? JSONDecoder().decode([Row].self, from: d) else { break }
+            out += rows.map { (UInt64(bitPattern: $0.cell), $0.grp) }
+            if rows.count < 1000 { break }
+        }
+        return out
+    }
+
     func signMedia(_ paths: [String]) async -> [String: URL] { await signedURLs(paths, bucket: "profile-media") }
 
     @discardableResult func uploadAvatar(_ jpeg: Data) async -> Bool {

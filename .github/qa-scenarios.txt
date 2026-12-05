@@ -1,5 +1,5 @@
 ozet|-qaTab 0|0
 kayit|-qaTab 0 -qaOpen record|0
 manuel|-qaTab 0 -qaOpen manual|0
-kesif|-qaTab 1|0
 profil|-qaTab 2 -qaLock|6
+profil_harita|-qaTab 2 -qaMap -qaSeedMap|0

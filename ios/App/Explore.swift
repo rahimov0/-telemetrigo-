@@ -18,6 +18,8 @@ final class ExploreStore: ObservableObject {
     @Published private(set) var busy = false
     /// Herkese açık aktivitelerin hücre kümesi değiştikçe artar (sunucu eşitlemesi bunu izler)
     @Published private(set) var sharedRevision = 0
+    /// Hücre kümesi her yeniden kurulduğunda artar (profil haritası eşitlemesi izler)
+    @Published private(set) var revision = 0
     private var sharedIDs = Set<String>()
 
     private var items: [String: [String: CellVisit]] = [:]   // aktivite → hücre (onaltılık) → ziyaret
@@ -36,7 +38,29 @@ final class ExploreStore: ObservableObject {
         if let d = try? Data(contentsOf: Self.url), let c = try? JSONDecoder().decode(Cache.self, from: d), c.version == ExploreRules.version {
             items = c.items
         }
+        if QA.has("-qaSeedMap") { qaSeed() }
         rebuild()
+    }
+
+    /// QA (yalnızca simülatör denetimi): İstanbul'da örnek bir koşu ve bir motor sürüşü hücreleri
+    private func qaSeed() {
+        func track(_ pts: [(Double, Double)], speed: Double, kind: ActivityKind) -> [String: CellVisit] {
+            var fixes: [Fix] = [], t = Date().timeIntervalSince1970 - 86_400
+            for i in 1..<pts.count {
+                let (a, b) = (pts[i - 1], pts[i])
+                let d = Self.meters((a.0, a.1), (b.0, b.1)), n = max(1, Int(d / (speed * 2)))
+                for k in 0..<n {
+                    let f = Double(k) / Double(n)
+                    fixes.append(Fix(t: t, lat: a.0 + (b.0 - a.0) * f, lon: a.1 + (b.1 - a.1) * f, hAcc: 5, speed: speed)); t += 2
+                }
+            }
+            return Dictionary(uniqueKeysWithValues: ExploreEngine.cells(from: fixes, kind: kind).map { (String($0.key, radix: 16), $0.value) })
+        }
+        let run = [(40.9905, 29.0230), (40.9870, 29.0280), (40.9820, 29.0330), (40.9770, 29.0360), (40.9730, 29.0420), (40.9760, 29.0480), (40.9820, 29.0450), (40.9880, 29.0380), (40.9905, 29.0230)]
+        let moto = [(41.0080, 28.9780), (41.0250, 28.9740), (41.0420, 29.0050), (41.0650, 29.0330), (41.0850, 29.0560), (41.1050, 29.0560)]
+        items["qa-run"] = track(run, speed: 3, kind: .run)
+        items["qa-moto"] = track(moto, speed: 15, kind: .motorcycle)
+        groupOf["qa-run"] = .sport; groupOf["qa-moto"] = .drive
     }
 
     /// Herkese açık aktivitelerde geçilen hücreler (yalnızca bunlar sunucuya gider)
@@ -60,14 +84,15 @@ final class ExploreStore: ObservableObject {
     func sync(_ acts: [Activity], read: @escaping @Sendable (String) -> [TrackPoint]) {
         let wanted = acts.filter { $0.end != nil && ExploreRules.eligible($0.type.kind) && $0.shareMode.countsForExplore }
         let ids = Set(wanted.map(\.id))
-        let newGroups = Dictionary(uniqueKeysWithValues: wanted.map { ($0.id, $0.type.kind.group) })
+        var newGroups = Dictionary(uniqueKeysWithValues: wanted.map { ($0.id, $0.type.kind.group) })
+        if QA.has("-qaSeedMap") { newGroups["qa-run"] = .sport; newGroups["qa-moto"] = .drive }
         let groupsChanged = newGroups != groupOf
         groupOf = newGroups
         // Yalnızca yürüyerek yapılanlar ortak haritaya gider (shareMode bisiklet ve sürüşte "herkese açık"ı zaten kişisele indirir)
         let newShared = Set(wanted.filter { $0.shareMode == .shared && ExploreRules.competes($0.type.kind) }.map(\.id))
         if newShared != sharedIDs { sharedIDs = newShared; sharedRevision += 1 }
         var changed = groupsChanged
-        for k in Array(items.keys) where !ids.contains(k) { items[k] = nil; changed = true }
+        for k in Array(items.keys) where !ids.contains(k) && !k.hasPrefix("qa-") { items[k] = nil; changed = true }
         let missing = wanted.filter { items[$0.id] == nil && !inFlight.contains($0.id) }
         if changed { rebuild(); save() }
         guard !missing.isEmpty else { return }
@@ -103,6 +128,33 @@ final class ExploreStore: ObservableObject {
         hasDrive = !drive.isEmpty
         if layer == .drive && drive.isEmpty { layer = .sport }
         cells = layer == .sport ? sport : drive
+        revision += 1
+    }
+
+    /// Takipçilere gösterilecek profil haritası: kaba çözünürlük (res 10, ~15 bin m²) ve her aktivitenin başı/sonu
+    /// (ilk ve son geçilen hücreye 300 m'den yakın olanlar) çıkarılmış. Ev/iş konumu böylece görünmez.
+    static let followerRes = 10
+    func followerCells() -> [(cell: Int64, grp: Int16)] {
+        var out = Set<String>(), list: [(Int64, Int16)] = []
+        for (id, m) in items {
+            let grp: Int16 = groupOf[id] == .drive ? 1 : 0
+            let cells = m.compactMap { (k, v) in UInt64(k, radix: 16).map { ($0, v) } }
+            guard let start = cells.min(by: { $0.1.first < $1.1.first })?.0, let end = cells.max(by: { $0.1.last < $1.1.last })?.0,
+                  let s = center(start), let e = center(end) else { continue }
+            for (c, _) in cells {
+                guard let p = center(c) else { continue }
+                if Self.meters(p, s) < 300 || Self.meters(p, e) < 300 { continue }
+                guard let parent = HexGrid.parent(c, resolution: Self.followerRes) else { continue }
+                let key = "\(grp)-\(parent)"
+                if out.insert(key).inserted { list.append((Int64(bitPattern: parent), grp)) }
+            }
+        }
+        return list.sorted { ($0.1, $0.0) < ($1.1, $1.0) }
+    }
+    private static func meters(_ a: (lat: Double, lon: Double), _ b: (lat: Double, lon: Double)) -> Double {
+        let dLat = (b.lat - a.lat) * .pi / 180, dLon = (b.lon - a.lon) * .pi / 180
+        let x = sin(dLat / 2) * sin(dLat / 2) + cos(a.lat * .pi / 180) * cos(b.lat * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
+        return 6_371_000 * 2 * atan2(sqrt(x), sqrt(1 - x))
     }
 
     /// Belirli bir katmanın hücreleri (kayıt ekranı, kendi türünün katmanını gösterir)

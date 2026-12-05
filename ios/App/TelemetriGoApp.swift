@@ -51,6 +51,7 @@ final class AppModel: ObservableObject {
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
     @Published var tab = 0   // 0 Özet · 1 Keşif · 2 Profil
+    @Published var socialBadge = 0   // okunmamış bildirim sayısı (Profil sekmesinde nokta)
     @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?
     @Published var busy = false
@@ -87,6 +88,9 @@ final class AppModel: ObservableObject {
                     }
                 }
             }.store(in: &bag)
+        // Okunmamış bildirim noktası: periyodik ve sekme değişince tazelenir
+        Publishers.Merge(Timer.publish(every: 90, on: .main, in: .common).autoconnect().map { _ in () }, $tab.map { _ in () })
+            .sink { [weak self] _ in self?.refreshSocialBadge() }.store(in: &bag)
         Publishers.CombineLatest(explore.$sharedRevision, profilePub)
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
             .sink { [weak self] _, _ in
@@ -94,6 +98,14 @@ final class AppModel: ObservableObject {
                 let acts = self.explore.sharedActivities
                 Task { await self.account.syncShared(acts) }
             }.store(in: &bag)
+    }
+
+    func refreshSocialBadge() {
+        Task { @MainActor in
+            guard account.signedIn, account.profile != nil else { socialBadge = 0; return }
+            let seen = UserDefaults.standard.double(forKey: "notifSeen")
+            socialBadge = await account.notifications().filter { ($0.date?.timeIntervalSince1970 ?? 0) > seen }.count
+        }
     }
 
     var recording: Bool { rec.current != nil }
@@ -148,7 +160,7 @@ struct RootView: View {
             page(1) { if model.tab == 1 { ExploreView(store: model.explore, account: model.account).environment(\.colorScheme, .dark) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab).environment(\.colorScheme, model.tab == 1 ? .dark : scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge).environment(\.colorScheme, model.tab == 1 ? .dark : scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())
@@ -163,6 +175,7 @@ struct RootView: View {
 /// Yuvarlak, yarı saydam, yüzen sekme çubuğu
 struct FloatingTabBar: View {
     @Binding var selection: Int
+    var badge = 0
     @AppStorage("lang") private var langPref = "auto"
     private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Keşif"), "map.fill"), (L("Profil"), "person.crop.circle.fill")] }
     var body: some View {
@@ -174,6 +187,9 @@ struct FloatingTabBar: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: items[i].1).font(.system(size: 20, weight: .semibold))
+                            .overlay(alignment: .topTrailing) {
+                                if i == 2 && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
+                            }
                         Text(items[i].0).font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundStyle(selection == i ? Theme.text : Theme.text3)

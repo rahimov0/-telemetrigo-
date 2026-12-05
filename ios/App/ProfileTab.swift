@@ -232,7 +232,7 @@ struct ProfileTab: View {
         }
         .task(id: account.profile?.id) { await reloadSocial() }
         .sheet(isPresented: $showSearch) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
-        .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() } }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
+        .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() }; model.refreshSocialBadge() }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(item: $listKind, onDismiss: { Task { await reloadSocial() } }) { k in FollowListSheet(account: account, kind: k.rawValue).modifier(AppearanceScheme()) }
         .onChange(of: pick) { _, item in

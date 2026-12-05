@@ -325,7 +325,7 @@ struct PlayerProfileView: View {
     }
 
     private func reload() async {
-        sum = await account.summary(uid, username: username); status = sum?.follow_status
+        if let s = await account.summary(uid, username: username) { sum = s; status = s.follow_status }   // başarısız istek ekranı boşaltmasın
         await loadPosts(); loaded = true
     }
     private func toggleFollow() async {

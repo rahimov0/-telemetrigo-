@@ -236,7 +236,8 @@ struct ActivityTab: View {
                     }
                 }
                 .padding(.horizontal, compactRec ? 0 : 20).frame(width: compactRec ? 54 : nil, height: 54)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(Theme.bg.opacity(0.55), in: Capsule())          // altındaki yazı/düğme içinden okunmasın
+                .background(.regularMaterial, in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
             }
@@ -338,14 +339,15 @@ struct ActivityTab: View {
         let steps = Double(stepsFor(selDay))
         let isToday = Calendar.current.isDateInToday(selDay)
         _ = isToday
-        let ready = Cal.ready || fromHealth
+        // Elle girilen kalori boy/kilo olmadan da bilinir: o günde varsa değer gösterilir
+        let ready = Cal.ready || fromHealth || list.contains { $0.kcalManual != nil }
         let dist = distanceFor(selDay)
         let dGoal = GoalStore.shared.goals(.day, .sport).first(where: { $0.metric == .distance })?.target ?? 3000
         let nf: (Double) -> String = { Int($0).formatted(.number.locale(AppLang.locale)) }
         return Panel {
             VStack(alignment: .leading, spacing: 16) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 16) {
-                    heroRing(kcal, goalKcal, Theme.cKcal, "flame.fill", ready ? Fmt.num(kcal) : "—", "kcal", "/ " + nf(goalKcal))
+                    heroRing(ready ? kcal : 0, goalKcal, Theme.cKcal, "flame.fill", ready ? Fmt.num(kcal) : "—", "kcal", "/ " + nf(goalKcal))
                     heroRing(dist, dGoal, Theme.cDist, "point.topleft.down.to.point.bottomright.curvepath.fill", Fmt.km(dist), Units.distUnit, "/ " + Fmt.num(dGoal / Units.distDiv, 1))
                     heroRing(mins, goalMin, Theme.cElev, "timer", Fmt.num(mins), L("dk"), "/ " + nf(goalMin))
                     heroRing(steps, goalSteps, Theme.cSteps, "figure.walk", health.connected ? nf(steps) : "—", L("adım"), "/ " + nf(goalSteps))

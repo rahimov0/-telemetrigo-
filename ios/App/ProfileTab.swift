@@ -316,7 +316,8 @@ struct ProfileTab: View {
     private func reloadSocial() async {
         if account.signedIn && account.profile == nil { await account.loadProfile() }
         guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; notifBadge = 0; return }
-        sum = await account.summary(me)
+        // Ağ hatası ya da iptal edilen istek (sayfayı yenileme, sekme değişimi) son bilinen sayıları silmesin: yalnızca başarılı yanıt yazılır
+        if let s = await account.summary(me) { sum = s }
         pending = await account.followList("requests").count
         let seen = notifSeen
         notifBadge = await account.notifications().filter { ($0.date?.timeIntervalSince1970 ?? 0) > seen }.count
@@ -362,9 +363,9 @@ struct ProfileTab: View {
                             HStack(spacing: 0) {
                                 statColumn("\(publicCount)", L("gönderi"), nil)
                                 statDivider
-                                statColumn(signedProfile ? "\(sum?.followers ?? 0)" : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
+                                statColumn(signedProfile ? (sum.map { "\($0.followers)" } ?? "–") : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
                                 statDivider
-                                statColumn(signedProfile ? "\(sum?.following ?? 0)" : "–", L("takip")) { if signedProfile { listKind = .following } }
+                                statColumn(signedProfile ? (sum.map { "\($0.following)" } ?? "–") : "–", L("takip")) { if signedProfile { listKind = .following } }
                             }
                         },
                         coverMenu: { photoMenu(cover: true) }, avatarMenu: { photoMenu(cover: false) })

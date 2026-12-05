@@ -102,7 +102,7 @@ struct ProfileHero<Stats: View, CoverMenu: View, AvatarMenu: View>: View {
     @ViewBuilder var coverMenu: () -> CoverMenu
     @ViewBuilder var avatarMenu: () -> AvatarMenu
     @State private var coverURL: URL?
-    private let avatarSize: CGFloat = 84
+    private let avatarSize: CGFloat = 108
     /// Kenardan kenara kapak: durum çubuğunun altına kadar uzanır (inset = üst güvenli alan)
     private var bleedInset: CGFloat? = nil
     func fullBleed(_ inset: CGFloat) -> ProfileHero { var c = self; c.bleedInset = inset; return c }
@@ -140,7 +140,7 @@ struct ProfileHero<Stats: View, CoverMenu: View, AvatarMenu: View>: View {
         return Color.clear.aspectRatio(bleed == nil ? 2.5 : 1.55, contentMode: .fit)
             .overlay {
                 ZStack {
-                    LinearGradient(colors: [Color(hex: color).opacity(0.30), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    KrovaCoverArt(color: Color(hex: color))
                     if let cover { Image(uiImage: cover).resizable().scaledToFill() }
                     else if let coverURL { AsyncImage(url: coverURL) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
                     if bleed != nil {
@@ -160,6 +160,32 @@ extension ProfileHero where CoverMenu == EmptyView, AvatarMenu == EmptyView {
          onAvatarTap: @escaping () -> Void, @ViewBuilder stats: @escaping () -> Stats) {
         self.init(cover: cover, coverUID: coverUID, avatar: avatar, avatarUID: avatarUID, name: name, color: color, onAvatarTap: onAvatarTap,
                   stats: stats, coverMenu: { EmptyView() }, avatarMenu: { EmptyView() })
+    }
+}
+
+/// Kapak fotoğrafı yokken: marka dili. Koyu zemin, kişinin renginde parıltı, akan rota çizgileri ve silik K logosu.
+struct KrovaCoverArt: View {
+    var color: Color
+    var body: some View {
+        ZStack {
+            Color(red: 0.043, green: 0.043, blue: 0.051)
+            RadialGradient(colors: [color.opacity(0.50), .clear], center: UnitPoint(x: 0.88, y: 0.1), startRadius: 0, endRadius: 280)
+            RadialGradient(colors: [Color(red: 1.0, green: 0.353, blue: 0.122).opacity(0.20), .clear], center: UnitPoint(x: 0.05, y: 1.0), startRadius: 0, endRadius: 260)
+            Canvas { ctx, size in
+                for i in 0..<8 {
+                    let t = CGFloat(i) / 7
+                    let y0 = size.height * (0.40 + 0.55 * t)
+                    var p = Path()
+                    p.move(to: CGPoint(x: -10, y: y0))
+                    p.addCurve(to: CGPoint(x: size.width + 10, y: y0 - size.height * (0.38 - 0.12 * t)),
+                               control1: CGPoint(x: size.width * 0.30, y: y0 - size.height * (0.55 - 0.30 * t)),
+                               control2: CGPoint(x: size.width * 0.64, y: y0 + size.height * (0.28 - 0.42 * t)))
+                    let glow = 1 - abs(t - 0.5) * 2
+                    ctx.stroke(p, with: .color(color.opacity(0.08 + 0.26 * glow)), style: StrokeStyle(lineWidth: 1.0 + 1.8 * t, lineCap: .round))
+                }
+            }
+            KrovaMark(bar: .white.opacity(0.07), arm: color.opacity(0.22), dot: .white.opacity(0.10), height: 220).offset(x: 120, y: 6)
+        }
     }
 }
 

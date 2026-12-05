@@ -190,11 +190,9 @@ struct PlayerProfileView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                topBar
                 if let s = sum {
                     header(s)
-                    if !isMe { followButton(s) }
-                    if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2) }
+                    if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2).padding(.horizontal, 16) }
                     if s.can_see {
                         if items.isEmpty && loaded {
                             VStack(spacing: 8) {
@@ -202,20 +200,23 @@ struct PlayerProfileView: View {
                                 Text(L("Henüz gönderi yok")).font(.headline).foregroundStyle(Theme.text)
                             }.padding(.top, 24)
                         }
-                        grid
+                        grid.padding(.horizontal, 16)
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "lock.fill").font(.title2).foregroundStyle(Theme.text3)
                             Text(L("Bu profil kapalı")).font(.headline).foregroundStyle(Theme.text)
                             Text(L("Gönderileri görmek için takip isteği gönder; kabul edilirse görünür.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
-                        }.padding(.top, 24).padding(.horizontal, 20)
+                        }.padding(.top, 24).padding(.horizontal, 36)
                     }
-                } else if loaded {
-                    Text(L("Profil bulunamadı")).foregroundStyle(Theme.text2).padding(.top, 40)
-                } else { ProgressView().padding(.top, 40) }
+                } else {
+                    topBar.padding(.horizontal, 16).padding(.top, topInset + 6)
+                    if loaded { Text(L("Profil bulunamadı")).foregroundStyle(Theme.text2).padding(.top, 40) }
+                    else { ProgressView().padding(.top, 40) }
+                }
             }
-            .padding(16)
+            .padding(.bottom, 16)
         }
+        .ignoresSafeArea(edges: .top)
         .background(Theme.bg.ignoresSafeArea())
         .task { await reload() }
         .fullScreenCover(isPresented: $showAvatar) { AvatarViewer(uid: uid, local: nil, name: shownName, color: sum?.color ?? "#3A3A3C", pick: nil).modifier(AppearanceScheme()) }
@@ -237,42 +238,57 @@ struct PlayerProfileView: View {
         }
     }
 
+    private var topInset: CGFloat {
+        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 54
+    }
+    private func glassCircle(_ name: String, size: CGFloat = 14) -> some View {
+        Image(systemName: name).font(.system(size: size, weight: .bold)).foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(Color.black.opacity(0.28), in: Circle())
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+    }
     private var topBar: some View {
-        HStack {
-            Text(sum?.username.map { "@" + $0 } ?? shownName).font(.headline).foregroundStyle(Theme.text).lineLimit(1)
-            Spacer()
+        HStack(spacing: 8) {
+            Text(sum?.username.map { "@" + $0 } ?? shownName).font(.title3.weight(.bold)).foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.5), radius: 6, y: 1).lineLimit(1).minimumScaleFactor(0.6)
+            Spacer(minLength: 4)
             if !isMe && sum != nil {
                 Menu {
                     Button(role: .destructive) { blockOpen = true } label: { Label(L("Engelle"), systemImage: "nosign") }
                     Button { reportOpen = true } label: { Label(L("Şikâyet et"), systemImage: "flag") }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
-                        .frame(width: 38, height: 38).background(Theme.card, in: Circle())
-                }.accessibilityLabel(L("Diğer"))
+                } label: { glassCircle("ellipsis", size: 15) }.accessibilityLabel(L("Diğer"))
             }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
-                    .frame(width: 38, height: 38).background(Theme.card, in: Circle())
-            }.accessibilityLabel(L("Kapat"))
+            Button { dismiss() } label: { glassCircle("xmark", size: 13) }.buttonStyle(.plain).accessibilityLabel(L("Kapat"))
         }
     }
 
     private func header(_ s: PlayerSummary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ProfileHero(coverUID: uid, avatarUID: uid, name: shownName, color: s.color, onAvatarTap: { showAvatar = true }) {
-                HStack(spacing: 0) {
-                    stat(s.posts, L("gönderi")); divider; stat(s.followers, L("takipçi")); divider; stat(s.following, L("takip"))
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack(alignment: .top) {
+                ProfileHero(coverUID: uid, avatarUID: uid, name: shownName, color: s.color, onAvatarTap: { showAvatar = true }) {
+                    HStack(spacing: 0) {
+                        stat(s.posts, L("gönderi")); divider; stat(s.followers, L("takipçi")); divider; stat(s.following, L("takip"))
+                    }
                 }
+                .fullBleed(topInset)
+                topBar.padding(.horizontal, 16).padding(.top, topInset + 6)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(shownName).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                if let u = s.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(Theme.text2) }
-                if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true).padding(.top, 2) }
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(shownName).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                    if let u = s.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(Theme.text2) }
+                }
+                Spacer(minLength: 8)
+                if !isMe { followButton(s) }
+            }.padding(.horizontal, 20)
+            VStack(alignment: .leading, spacing: 6) {
+                if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true) }
                 HStack(spacing: 12) {
                     Label(s.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: s.visibility == "open" ? "globe" : "lock.fill")
                     Label(LF("%d alan", s.cells), systemImage: "hexagon.fill")
-                }.font(.footnote).foregroundStyle(Theme.text3).padding(.top, 2)
-            }.padding(.horizontal, 4)
+                }.font(.footnote).foregroundStyle(Theme.text3)
+            }.padding(.horizontal, 20)
         }
     }
     private var divider: some View { Rectangle().fill(Theme.text3.opacity(0.25)).frame(width: 1, height: 22) }
@@ -285,8 +301,8 @@ struct PlayerProfileView: View {
                 if busy { ProgressView().tint(status == nil ? Theme.onAcc : Theme.text) }
                 else if status == "accepted" { Image(systemName: "checkmark") }
                 else if status == "pending" { Image(systemName: "clock") }
-                Text(status == "accepted" ? L("Takiptesin") : status == "pending" ? L("İstek gönderildi") : (s.visibility == "closed" ? L("Takip isteği gönder") : L("Takip et")))
-            }.frame(maxWidth: .infinity)
+                Text(status == "accepted" ? L("Takiptesin") : status == "pending" ? L("İstek gönderildi") : (s.visibility == "closed" ? L("İstek gönder") : L("Takip et")))
+            }
         }
         .buttonStyle(FollowStyle(filled: status == nil)).disabled(busy)
     }
@@ -337,7 +353,8 @@ struct FollowStyle: ButtonStyle {
     var filled: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.subheadline.weight(.semibold))
-            .foregroundStyle(filled ? Theme.onAcc : Theme.text).frame(maxWidth: .infinity, minHeight: 36)
-            .background((filled ? Theme.acc : Theme.card2).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .foregroundStyle(filled ? Theme.onAcc : Theme.text).padding(.horizontal, 18).frame(minHeight: 38)
+            .background((filled ? Theme.acc : Color.white.opacity(0.10)).opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(filled ? 0 : 0.14), lineWidth: 1))
     }
 }

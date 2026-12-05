@@ -359,6 +359,7 @@ struct ProfileTab: View {
                 .fullBleed(topInset)
                 topBar.padding(.horizontal, 16).padding(.top, topInset + 6)
             }
+            HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 if account.profile != nil { Text(displayName).font(.title3.weight(.bold)).foregroundStyle(Theme.text) }
                 else {
@@ -374,6 +375,9 @@ struct ProfileTab: View {
                     Label(p.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: p.visibility == "open" ? "globe" : "lock.fill")
                         .font(.footnote).foregroundStyle(Theme.text3).padding(.top, 2)
                 }
+            }
+                Spacer(minLength: 8)
+                if account.profile != nil { Button { showAccount = true } label: { Text(L("Profili düzenle")) }.buttonStyle(FollowStyle(filled: false)) }
             }.padding(.horizontal, 20)
         }
     }
@@ -403,8 +407,6 @@ struct ProfileTab: View {
             Text(L("Takip, ortak harita ve herkese açık gönderiler için hesap aç.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
         } else if account.profile == nil {
             Button { showAccount = true } label: { Text(L("Profilini tamamla")).frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
-        } else {
-            Button { showAccount = true } label: { Text(L("Profili düzenle")).frame(maxWidth: .infinity) }.buttonStyle(GhostButton(height: 42))
         }
     }
 

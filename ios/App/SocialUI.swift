@@ -36,46 +36,6 @@ struct AvatarView: View {
     }
 }
 
-/// Başkalarının görebildiği toplam veriler (yalnızca profilde paylaşılan gönderilerden)
-struct SharedStatsCard: View {
-    let s: PlayerSummary
-    var showNote = true
-    private var div: Double { Units.distDiv / 1000 }
-    private func dist(_ km: Double) -> String { Fmt.num(km / div, km / div < 100 ? 1 : 0) + " " + Units.distUnit }
-    /// Tek satırlık, sade özet: sayı üstte, küçük etiket altta, aralarda ince ayraç
-    var body: some View {
-        VStack(spacing: 6) {
-            stats
-            if let n = partialNote { Text(n).font(.system(size: 10)).foregroundStyle(Theme.text3) }
-        }
-        .padding(.vertical, 10).padding(.horizontal, 4).frame(maxWidth: .infinity)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-    private var stats: some View {
-        HStack(spacing: 0) {
-            col(dist(s.total_km), L("Toplam mesafe"))
-            divider
-            col(dist(s.longest_km), L("En uzun"))
-            divider
-            col(Fmt.dur(Double(s.total_s)), L("Toplam süre"))
-            divider
-            col(s.best_pace.map { paceText($0) } ?? "—", L("En iyi tempo"))
-        }
-    }
-    /// Veri yalnızca mesafesi kaydedilmiş gönderilerden hesaplanır; hepsinde yoksa bunu açıkça yazarız
-    var partialNote: String? {
-        guard let n = s.stat_posts, n < s.posts else { return nil }
-        return LF("%d gönderiden %d tanesine göre", s.posts, n)
-    }
-    private var divider: some View { Rectangle().fill(Theme.text3.opacity(0.3)).frame(width: 1, height: 26) }
-    private func col(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.65)
-            Text(label).font(.system(size: 10)).foregroundStyle(Theme.text2).lineLimit(1).minimumScaleFactor(0.7)
-        }.frame(maxWidth: .infinity)
-    }
-}
-
 struct ViewerStart: Identifiable { let id = UUID(); let index: Int }
 
 /// Başkasının gönderilerini sayfa sayfa gezdiren, beğenilebilen görüntüleyici
@@ -146,20 +106,7 @@ struct PostViewer: View {
         }
     }
 
-    @ViewBuilder private func chips(_ p: RemotePost) -> some View {
-        let div = Units.distDiv / 1000
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
-            if let t = ActType(rawValue: p.activity_kind ?? "") { chip(t.icon, t.name) }
-            if let d = p.distance_km, d > 0 { chip("point.topleft.down.to.point.bottomright.curvepath", Fmt.num(d / div, 2) + " " + Units.distUnit) }
-            if let s = p.duration_s, s > 0 { chip("clock", Fmt.dur(Double(s))) }
-            if let pc = p.paceSec, ActType(rawValue: p.activity_kind ?? "")?.pace ?? false { chip("bolt.fill", paceText(pc)) }
-        }
-    }
-    private func chip(_ icon: String, _ text: String) -> some View {
-        Label(text, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.text)
-            .lineLimit(1).padding(.horizontal, 10).frame(height: 30)
-            .background(Theme.card, in: Capsule())
-    }
+    @ViewBuilder private func chips(_ p: RemotePost) -> some View { PostStatChips(p: p) }
 
     private func toggle(_ p: RemotePost, onlyLike: Bool) {
         let was = liked[p.id] ?? p.liked
@@ -305,5 +252,25 @@ struct AvatarViewer: View {
             }
         }
         .onChange(of: pick?.wrappedValue) { _, v in if v != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { dismiss() } } }
+    }
+}
+
+
+/// Gönderinin altında: aktivite türü, mesafe, süre, tempo
+struct PostStatChips: View {
+    let p: RemotePost
+    var body: some View {
+        let div = Units.distDiv / 1000
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+            if let t = ActType(rawValue: p.activity_kind ?? "") { chip(t.icon, t.name) }
+            if let d = p.distance_km, d > 0 { chip("point.topleft.down.to.point.bottomright.curvepath", Fmt.num(d / div, 2) + " " + Units.distUnit) }
+            if let s = p.duration_s, s > 0 { chip("clock", Fmt.dur(Double(s))) }
+            if let pc = p.paceSec, ActType(rawValue: p.activity_kind ?? "")?.pace ?? false { chip("bolt.fill", paceText(pc)) }
+        }
+    }
+    private func chip(_ icon: String, _ text: String) -> some View {
+        Label(text, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.text)
+            .lineLimit(1).padding(.horizontal, 10).frame(height: 30)
+            .background(Theme.card, in: Capsule())
     }
 }

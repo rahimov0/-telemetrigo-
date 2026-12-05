@@ -193,7 +193,6 @@ struct PlayerProfileView: View {
                     if !isMe { followButton(s) }
                     if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2) }
                     if s.can_see {
-                        if (s.stat_posts ?? 0) > 0 { SharedStatsCard(s: s) }
                         if items.isEmpty && loaded {
                             VStack(spacing: 8) {
                                 Image(systemName: "photo.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Theme.text3)

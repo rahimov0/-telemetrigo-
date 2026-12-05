@@ -215,7 +215,7 @@ struct ProfileTab: View {
                 topBar
                 header
                 actions
-                if signedProfile, let s = sum, (s.stat_posts ?? 0) > 0 { SharedStatsCard(s: s) }
+                
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
                 galleryTabs
                 gallery
@@ -453,6 +453,7 @@ struct PostDetail: View {
     @State private var caption = ""
     @State private var pinFull = false
     @State private var likeCount: Int?
+    @State private var remote: RemotePost?
     @FocusState private var focus: Bool
     private var cur: ProfilePost { store.posts.first { $0.id == post.id } ?? post }
     private var visibilityNote: String? {
@@ -474,6 +475,7 @@ struct PostDetail: View {
                         Label(LF("%d beğeni", n), systemImage: "heart.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.red).padding(.top, 4)
                     }
                 }
+                if let r = remote, !cur.hidden { PostStatChips(p: r).frame(maxWidth: .infinity, alignment: .leading) }
                 TextField(L("Açıklama ekle…"), text: $caption, axis: .vertical)
                     .lineLimit(1...5).focused($focus).submitLabel(.done)
                     .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.text)
@@ -505,7 +507,8 @@ struct PostDetail: View {
         .onAppear { caption = post.caption }
         .task {
             guard let rid = cur.remoteId, let me = account.userIdValue else { return }
-            likeCount = await account.fetchPosts(of: me).first(where: { $0.id == rid })?.likes
+            remote = await account.fetchPosts(of: me).first(where: { $0.id == rid })
+            likeCount = remote?.likes
         }
         .alert(LF("En fazla %d paylaşım sabitlenebilir", ProfileStore.maxPins), isPresented: $pinFull) { Button(L("Tamam")) {} }
         .confirmationDialog(L("Bu paylaşım profilinden silinsin mi? (Fotoğraflar'a kaydettiysen oradaki kopya silinmez.)"), isPresented: $confirm, titleVisibility: .visible) {

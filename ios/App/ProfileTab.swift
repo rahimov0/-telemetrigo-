@@ -189,6 +189,8 @@ struct ProfileTab: View {
     @EnvironmentObject var model: AppModel
     @State private var showSearch = false
     @State private var showAvatar = false
+    @State private var askName = false
+    @State private var nameDraft = ""
     @State private var showNotifs = false
     @State private var notifBadge = 0
     @AppStorage("notifSeen") private var notifSeen = 0.0
@@ -240,6 +242,11 @@ struct ProfileTab: View {
         .fullScreenCover(isPresented: $showAvatar) {
             AvatarViewer(uid: account.userIdValue, local: store.avatar, name: account.profile?.display_name ?? store.name, color: account.profile?.color ?? "#3A3A3C", pick: $pick)
                 .modifier(AppearanceScheme())
+        }
+        .alert(L("Adını düzenle"), isPresented: $askName) {
+            TextField(L("Adını yaz"), text: $nameDraft)
+            Button(L("Kaydet")) { store.name = nameDraft.trimmingCharacters(in: .whitespaces) }
+            Button(L("Vazgeç"), role: .cancel) {}
         }
         .sheet(isPresented: $showSearch) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() }; model.refreshSocialBadge() }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
@@ -316,8 +323,12 @@ struct ProfileTab: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let n = account.profile?.display_name { Text(n).font(.headline).foregroundStyle(Theme.text) }
                 else {
-                    TextField(L("Adını yaz"), text: $store.name)
-                        .font(.headline).foregroundStyle(Theme.text).submitLabel(.done)
+                    Button { nameDraft = store.name; askName = true } label: {
+                        HStack(spacing: 6) {
+                            Text(store.name.isEmpty ? L("Adını yaz") : store.name).font(.headline).foregroundStyle(store.name.isEmpty ? Theme.text3 : Theme.text)
+                            Image(systemName: "pencil").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
+                        }
+                    }.buttonStyle(.plain)
                 }
                 if let b = account.profile?.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
                 HStack(spacing: 6) {

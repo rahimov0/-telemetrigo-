@@ -1,0 +1,256 @@
+import SwiftUI
+import KrovaCore
+
+/// "3 dk", "2 sa" gibi göreli zaman
+func timeAgo(_ d: Date?) -> String {
+    guard let d else { return "" }
+    let f = RelativeDateTimeFormatter(); f.locale = AppLang.locale; f.unitsStyle = .short
+    return f.localizedString(for: d, relativeTo: Date())
+}
+
+/// Tempo (saniye/km) → "5:12 /km" (mil seçiliyse /mi)
+func paceText(_ secPerKm: Int) -> String {
+    let v = Units.imperial ? Double(secPerKm) * 1.609344 : Double(secPerKm)
+    let s = Int(v.rounded())
+    return String(format: "%d:%02d", s / 60, s % 60) + " " + Units.paceUnit
+}
+
+/// Profil resmi: sunucudaki herkese açık resim, yoksa renkli baş harf
+struct AvatarView: View {
+    let uid: String?
+    let name: String
+    let color: String
+    var size: CGFloat = 44
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(hex: color))
+            Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            if let uid {
+                AsyncImage(url: AccountStore.avatarURL(uid)) { phase in
+                    if let img = phase.image { img.resizable().scaledToFill() }
+                }
+            }
+        }
+        .frame(width: size, height: size).clipShape(Circle())
+    }
+}
+
+/// Başkalarının görebildiği toplam veriler (yalnızca profilde paylaşılan gönderilerden)
+struct SharedStatsCard: View {
+    let s: PlayerSummary
+    private var div: Double { Units.distDiv / 1000 }
+    private func dist(_ km: Double) -> String { Fmt.num(km / div, km / div < 100 ? 1 : 0) + " " + Units.distUnit }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(L("Paylaşılan veriler"), systemImage: "chart.bar.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                tile("figure.walk", dist(s.total_km), L("Toplam mesafe"))
+                tile("flag.checkered", dist(s.longest_km), L("En uzun"))
+                tile("clock.fill", Fmt.dur(Double(s.total_s)), L("Toplam süre"))
+                tile("bolt.fill", s.best_pace.map { paceText($0) } ?? "—", L("En iyi tempo"))
+            }
+            Text(L("Yalnızca profilde paylaşılan gönderilerden hesaplanır.")).font(.caption).foregroundStyle(Theme.text3)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+    private func tile(_ icon: String, _ value: String, _ label: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.acc)
+                .frame(width: 32, height: 32).background(Theme.acc.opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                Text(label).font(.caption2).foregroundStyle(Theme.text2).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10).background(Theme.card2.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+struct ViewerStart: Identifiable { let id = UUID(); let index: Int }
+
+/// Başkasının gönderilerini sayfa sayfa gezdiren, beğenilebilen görüntüleyici
+struct PostViewer: View {
+    @ObservedObject var account: AccountStore
+    let ownerId: String
+    let ownerName: String
+    let ownerColor: String
+    let items: [(RemotePost, URL)]
+    @State private var index: Int
+    @State private var likes: [String: Int] = [:]
+    @State private var liked: [String: Bool] = [:]
+    @Environment(\.dismiss) private var dismiss
+
+    init(account: AccountStore, ownerId: String, ownerName: String, ownerColor: String, items: [(RemotePost, URL)], start: Int) {
+        self.account = account; self.ownerId = ownerId; self.ownerName = ownerName; self.ownerColor = ownerColor
+        self.items = items; _index = State(initialValue: start)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                AvatarView(uid: ownerId, name: ownerName, color: ownerColor, size: 36)
+                Text(ownerName).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
+                        .frame(width: 36, height: 36).background(Theme.card, in: Circle())
+                }.accessibilityLabel(L("Kapat"))
+            }.padding(.horizontal, 16).padding(.vertical, 10)
+            TabView(selection: $index) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, it in page(it.0, it.1).tag(i) }
+            }.tabViewStyle(.page(indexDisplayMode: .never))
+        }
+        .background(Theme.bg.ignoresSafeArea())
+    }
+
+    private func page(_ p: RemotePost, _ url: URL) -> some View {
+        let isLiked = liked[p.id] ?? p.liked
+        let count = likes[p.id] ?? p.likes
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                AsyncImage(url: url) { ph in
+                    if let i = ph.image { i.resizable().scaledToFit() }
+                    else { Rectangle().fill(Theme.card).aspectRatio(3.0 / 4.0, contentMode: .fit).overlay(ProgressView()) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .onTapGesture(count: 2) { toggle(p, onlyLike: true) }
+                HStack(spacing: 8) {
+                    Button { toggle(p, onlyLike: false) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: isLiked ? "heart.fill" : "heart").font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(isLiked ? Color.red : Theme.text)
+                            Text("\(count)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        }
+                    }.buttonStyle(.plain).accessibilityLabel(L("Beğen"))
+                    Spacer()
+                    if let d = p.date {
+                        Text(d.formatted(.dateTime.day().month(.abbreviated).year().locale(AppLang.locale))).font(.footnote).foregroundStyle(Theme.text2)
+                    }
+                }
+                chips(p)
+                if let c = p.caption, !c.isEmpty {
+                    Text(c).font(.subheadline).foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 28)
+        }
+    }
+
+    @ViewBuilder private func chips(_ p: RemotePost) -> some View {
+        let div = Units.distDiv / 1000
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+            if let t = ActType(rawValue: p.activity_kind ?? "") { chip(t.icon, t.name) }
+            if let d = p.distance_km, d > 0 { chip("point.topleft.down.to.point.bottomright.curvepath", Fmt.num(d / div, 2) + " " + Units.distUnit) }
+            if let s = p.duration_s, s > 0 { chip("clock", Fmt.dur(Double(s))) }
+            if let pc = p.paceSec, ActType(rawValue: p.activity_kind ?? "")?.pace ?? false { chip("bolt.fill", paceText(pc)) }
+        }
+    }
+    private func chip(_ icon: String, _ text: String) -> some View {
+        Label(text, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.text)
+            .lineLimit(1).padding(.horizontal, 10).frame(height: 30)
+            .background(Theme.card, in: Capsule())
+    }
+
+    private func toggle(_ p: RemotePost, onlyLike: Bool) {
+        let was = liked[p.id] ?? p.liked
+        if onlyLike && was { return }
+        let now = !was
+        let before = likes[p.id] ?? p.likes
+        liked[p.id] = now; likes[p.id] = max(0, before + (now ? 1 : -1))
+        Task {
+            let ok = await account.setLike(p.id, on: now)
+            if !ok { liked[p.id] = was; likes[p.id] = before }
+        }
+    }
+}
+
+/// Bildirim merkezi: takip istekleri, yeni takipçiler, beğeniler ve alan olayları
+struct NotificationsSheet: View {
+    @ObservedObject var account: AccountStore
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("notifSeen") private var seen = 0.0
+    @State private var items: [NotifItem] = []
+    @State private var loaded = false
+    @State private var openUid: String?
+    @State private var followedBack: Set<String> = []
+    @State private var handled: Set<String> = []
+    @State private var before = 0.0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text(L("Bildirimler")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                Spacer()
+                Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
+            }
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(items.filter { !handled.contains($0.id) }) { n in row(n) }
+                    if items.isEmpty && loaded {
+                        VStack(spacing: 8) {
+                            Image(systemName: "bell").font(.system(size: 32)).foregroundStyle(Theme.text3)
+                            Text(L("Henüz bildirim yok")).font(.headline).foregroundStyle(Theme.text)
+                            Text(L("Takip istekleri, yeni takipçiler ve beğeniler burada görünür.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+                        }.padding(.top, 50).padding(.horizontal, 20)
+                    }
+                    if !loaded { ProgressView().padding(.top, 40) }
+                }
+            }
+        }
+        .padding(16).padding(.top, 4).background(Theme.bg.ignoresSafeArea())
+        .presentationDragIndicator(.visible)
+        .task {
+            before = seen
+            items = await account.notifications(); loaded = true
+            seen = Date().timeIntervalSince1970
+        }
+        .sheet(item: Binding(get: { openUid.map { UidItem(id: $0) } }, set: { openUid = $0?.id })) { u in
+            PlayerProfileView(account: account, uid: u.id).modifier(AppearanceScheme())
+        }
+    }
+
+    private func message(_ n: NotifItem) -> Text {
+        let who = Text(n.actor_name).fontWeight(.semibold)
+        switch n.kind {
+        case "follow_request": return who + Text(" " + L("seni takip etmek istiyor"))
+        case "new_follower": return who + Text(" " + L("seni takip etmeye başladı"))
+        case "follow_accepted": return who + Text(" " + L("takip isteğini kabul etti"))
+        case "like": return who + Text(" " + L("gönderini beğendi"))
+        case "took": return who + Text(" " + LF("%d alanını aldı", n.n))
+        default: return who
+        }
+    }
+
+    private func row(_ n: NotifItem) -> some View {
+        let fresh = (n.date?.timeIntervalSince1970 ?? 0) > before
+        return HStack(spacing: 12) {
+            Button { openUid = n.actor } label: {
+                HStack(spacing: 12) {
+                    AvatarView(uid: n.actor_name == "Anonim oyuncu" ? nil : n.actor, name: n.actor_name, color: n.actor_color, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        message(n).font(.subheadline).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                        Text(timeAgo(n.date)).font(.caption).foregroundStyle(Theme.text3)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }.buttonStyle(.plain)
+            if n.kind == "follow_request" {
+                Button(L("Kabul")) { Task { if await account.respond(to: n.actor, accept: true) { handled.insert(n.id) } } }
+                    .buttonStyle(AccButton(height: 34))
+                    .frame(width: 74)
+                Button { Task { if await account.respond(to: n.actor, accept: false) { handled.insert(n.id) } } } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)) }
+                    .buttonStyle(GhostButton(height: 34)).frame(width: 40).accessibilityLabel(L("Sil"))
+            } else if n.kind == "new_follower" && n.follow_status == nil && !followedBack.contains(n.actor) {
+                Button(L("Takip et")) { Task { if await account.follow(n.actor) { followedBack.insert(n.actor) } } }
+                    .buttonStyle(AccButton(height: 34)).frame(width: 92)
+            } else if fresh {
+                Circle().fill(Theme.acc).frame(width: 9, height: 9)
+            }
+        }
+        .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct UidItem: Identifiable { let id: String }

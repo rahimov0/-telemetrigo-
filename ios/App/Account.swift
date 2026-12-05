@@ -19,6 +19,7 @@ struct AccountProfile: Codable, Equatable {
     var visibility: String       // open | closed
     var color: String            // #RRGGBB
     var accepted_terms_at: String?
+    var bio: String?
 }
 
 private struct AuthSession: Codable {
@@ -230,7 +231,7 @@ private enum Keychain {
         guard let tok = await validToken() else { return false }
         busy = true; defer { busy = false }
         // Önce yüklenmiş gönderi dosyaları silinir (hesap silinince dosyalar sahipsiz kalmasın)
-        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) } }
+        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) }; await deleteAvatar() }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/delete_account")); req.httpMethod = "POST"; apply(&req, tok)
         req.httpBody = Data("{}".utf8)
         guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else {
@@ -296,6 +297,7 @@ struct AccountSheet: View {
     @State private var mapLabel = "anonymous"
     @State private var visibility = "closed"
     @State private var color = "#2DD4BF"
+    @State private var bio = ""
     @State private var terms = false
     @State private var confirmDelete = false
     private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
@@ -316,6 +318,12 @@ struct AccountSheet: View {
                     Section {
                         TextField(L("Görünen ad"), text: $name).textInputAutocapitalization(.words)
                     } header: { Text(L("Profil")) } footer: { Text(L("2–24 karakter. Gerçek adını yazmak zorunda değilsin.")) }
+                    .listRowBackground(Theme.card)
+
+                    Section {
+                        TextField(L("Kısa biyografi"), text: $bio, axis: .vertical).lineLimit(1...3)
+                            .onChange(of: bio) { _, t in if t.count > 150 { bio = String(t.prefix(150)) } }
+                    } header: { Text(L("Hakkında")) } footer: { Text("\(bio.count)/150") }
                     .listRowBackground(Theme.card)
 
                     Section {
@@ -352,7 +360,12 @@ struct AccountSheet: View {
 
                     Section {
                         Button {
-                            Task { if await account.save(name: name, mapLabel: mapLabel, visibility: visibility, color: color, acceptTerms: terms) { dismiss() } }
+                            Task {
+                                if await account.save(name: name, mapLabel: mapLabel, visibility: visibility, color: color, acceptTerms: terms) {
+                                    if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
+                                    dismiss()
+                                }
+                            }
                         } label: { Text(L("Kaydet")).frame(maxWidth: .infinity).font(.headline) }
                         .disabled(name.trimmingCharacters(in: .whitespaces).count < 2 || (account.profile?.accepted_terms_at == nil && !terms) || account.busy)
                     }.listRowBackground(Theme.card)
@@ -379,7 +392,7 @@ struct AccountSheet: View {
     }
     private func fill() {
         guard let p = account.profile else { return }
-        name = p.display_name; mapLabel = p.map_label; visibility = p.visibility; color = p.color
+        name = p.display_name; mapLabel = p.map_label; visibility = p.visibility; color = p.color; bio = p.bio ?? ""
     }
 }
 
@@ -396,9 +409,20 @@ struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let displa
 struct PlayerSummary: Decodable {
     let display_name: String; let color: String; let visibility: String; let map_label: String
     let followers: Int; let following: Int; let posts: Int; let cells: Int; let can_see: Bool; let follow_status: String?
+    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?
 }
 struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let map_label: String; let status: String }
-struct RemotePost: Decodable, Identifiable, Hashable { let id: String; let media_path: String; let caption: String?; let created_at: String }
+struct RemotePost: Decodable, Identifiable, Hashable {
+    let id: String; let media_path: String; let caption: String?; let created_at: String
+    let activity_kind: String?; let distance_km: Double?; let duration_s: Int?; let likes: Int; var liked: Bool
+    var date: Date? { isoDate(created_at) }
+    /// Dakika/km (varsa)
+    var paceSec: Int? { guard let d = distance_km, d >= 0.3, let t = duration_s, t > 0 else { return nil }; return Int((Double(t) / d).rounded()) }
+}
+func isoDate(_ s: String) -> Date? {
+    let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+}
 
 extension AccountStore {
     private func call<T: Decodable>(_ path: String, _ body: [String: Any], as: T.Type) async -> T? {
@@ -428,14 +452,7 @@ extension AccountStore {
     }
 
     func fetchPosts(of uid: String) async -> [RemotePost] {
-        guard let tok = await validToken() else { return [] }
-        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "select", value: "id,media_path,caption,created_at"), URLQueryItem(name: "user_id", value: "eq.\(uid)"),
-                        URLQueryItem(name: "order", value: "created_at.desc"), URLQueryItem(name: "limit", value: "60")]
-        var req = URLRequest(url: c.url!)
-        req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
-        guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return [] }
-        return (try? JSONDecoder().decode([RemotePost].self, from: d)) ?? []
+        await call("rest/v1/rpc/posts_of", ["uid": uid], as: [RemotePost].self) ?? []
     }
     /// Özel kovadaki görseller için 1 saatlik imzalı adres
     func signedURL(_ path: String) async -> URL? {
@@ -445,7 +462,7 @@ extension AccountStore {
     }
 
     /// Yerel paylaşımı yükler; dönen sunucu kimliği kaydedilir. Yalnızca adı haritada gösteren hesaplar paylaşabilir.
-    func uploadPost(file: URL, mime: String, caption: String, activityKind: String) async -> String? {
+    func uploadPost(file: URL, mime: String, caption: String, activityKind: String, distanceKm: Double? = nil, durationS: Int? = nil) async -> String? {
         guard let tok = await validToken(), let me = userIdValue?.lowercased(), let data = try? Data(contentsOf: file), data.count < 50_000_000 else { return nil }
         let path = "\(me)/\(UUID().uuidString.lowercased()).\(mime == "image/png" ? "png" : "jpg")"
         var up = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/posts/\(path)")); up.httpMethod = "POST"
@@ -456,7 +473,10 @@ extension AccountStore {
         var ins = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/posts")); ins.httpMethod = "POST"
         ins.setValue(Backend.key, forHTTPHeaderField: "apikey"); ins.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         ins.setValue("application/json", forHTTPHeaderField: "Content-Type"); ins.setValue("return=representation", forHTTPHeaderField: "Prefer")
-        ins.httpBody = try? JSONSerialization.data(withJSONObject: ["user_id": me, "kind": "photo", "media_path": path, "caption": String(caption.prefix(300)), "activity_kind": activityKind])
+        var row: [String: Any] = ["user_id": me, "kind": "photo", "media_path": path, "caption": String(caption.prefix(300)), "activity_kind": activityKind]
+        if let d = distanceKm, d.isFinite, d >= 0, d < 5000 { row["distance_km"] = (d * 1000).rounded() / 1000 }
+        if let t = durationS, t > 0, t < 7 * 86400 { row["duration_s"] = t }
+        ins.httpBody = try? JSONSerialization.data(withJSONObject: row)
         guard let (d, r2) = try? await URLSession.shared.data(for: ins), (r2 as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
         return (try? JSONDecoder().decode([Row].self, from: d))?.first?.id
     }
@@ -503,4 +523,76 @@ extension AccountStore {
         guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
     }
+}
+
+
+// MARK: - Sosyal v2: profil resmi, biyografi, beğeni, bildirimler
+struct NotifItem: Decodable, Identifiable, Hashable {
+    let id: String; let kind: String; let actor: String; let actor_name: String; let actor_color: String
+    let post_id: String?; let n: Int; let created_at: String; let follow_status: String?
+    var date: Date? { isoDate(created_at) }
+}
+
+extension AccountStore {
+    /// Herkese açık profil resmi adresi (kapalı profillerde de görünür, Instagram gibi)
+    static func avatarURL(_ uid: String) -> URL { URL(string: Backend.url.absoluteString + "/storage/v1/object/public/avatars/\(uid.lowercased())/a.jpg")! }
+
+    @discardableResult func uploadAvatar(_ jpeg: Data) async -> Bool {
+        guard let tok = await validToken(), let me = userIdValue?.lowercased(), jpeg.count < 1_900_000 else { return false }
+        var up = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/avatars/\(me)/a.jpg")); up.httpMethod = "POST"
+        up.setValue(Backend.key, forHTTPHeaderField: "apikey"); up.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        up.setValue("image/jpeg", forHTTPHeaderField: "Content-Type"); up.setValue("true", forHTTPHeaderField: "x-upsert")
+        up.setValue("max-age=120", forHTTPHeaderField: "cache-control")
+        guard let (_, r) = try? await URLSession.shared.upload(for: up, from: jpeg) else { return false }
+        return (r as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+    func deleteAvatar() async {
+        guard let tok = await validToken(), let me = userIdValue?.lowercased() else { return }
+        var del = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/avatars/\(me)/a.jpg")); del.httpMethod = "DELETE"
+        del.setValue(Backend.key, forHTTPHeaderField: "apikey"); del.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        _ = try? await URLSession.shared.data(for: del)
+    }
+
+    @discardableResult func saveBio(_ text: String) async -> Bool {
+        guard let me = userIdValue, let tok = await validToken() else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(me)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
+        let t = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(150))
+        var body: [String: Any] = [:]
+        if t.isEmpty { body["bio"] = NSNull() } else { body["bio"] = t }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return false }
+        await loadProfile(); return true
+    }
+
+    /// Beğen (true) / beğeniyi geri al (false)
+    @discardableResult func setLike(_ postId: String, on: Bool) async -> Bool {
+        guard let me = userIdValue, let tok = await validToken() else { return false }
+        if on {
+            var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/post_likes")); req.httpMethod = "POST"; apply(&req, tok)
+            req.setValue("resolution=ignore-duplicates", forHTTPHeaderField: "Prefer")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["post_id": postId])
+            guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+            return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+        }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/post_likes"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "post_id", value: "eq.\(postId)"), URLQueryItem(name: "user_id", value: "eq.\(me)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "DELETE"; apply(&req, tok)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+
+    /// Yayındaki gönderinin açıklamasını günceller
+    func setCaption(remoteId: String, _ text: String) async -> Bool {
+        guard let tok = await validToken() else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(remoteId)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["caption": String(text.prefix(300))])
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+
+    func notifications() async -> [NotifItem] { await call("rest/v1/rpc/notifications", [:], as: [NotifItem].self) ?? [] }
 }

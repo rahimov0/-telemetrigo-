@@ -14,6 +14,8 @@ struct ProfilePost: Codable, Identifiable, Hashable {
     var activityId: String? = nil   // hangi aktiviteden üretildi (editörde yeniden açmak için)
     var remoteId: String? = nil     // sunucudaki kimlik; doluysa başkaları (profil gizliliğine göre) görebilir
     var hidden: Bool = false        // kilitli: yalnızca sen görürsün (kilit sekmesi). Eski gönderiler kilitli başlar.
+    var stale: Bool = false         // yayında olan görsel düzenlendi; sunucudaki kopya yenilenmeli
+    var capSynced: String? = nil    // sunucudaki açıklama (değişirse güncellenir)
 
     init(id: String, file: String, date: Date, title: String, type: String, caption: String = "", pinned: Bool = false, activityId: String? = nil) {
         self.id = id; self.file = file; self.date = date; self.title = title; self.type = type
@@ -29,6 +31,8 @@ struct ProfilePost: Codable, Identifiable, Hashable {
         activityId = try c.decodeIfPresent(String.self, forKey: .activityId)
         remoteId = try c.decodeIfPresent(String.self, forKey: .remoteId)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? true
+        stale = try c.decodeIfPresent(Bool.self, forKey: .stale) ?? false
+        capSynced = try c.decodeIfPresent(String.self, forKey: .capSynced)
     }
 }
 
@@ -93,6 +97,7 @@ final class ProfileStore: ObservableObject {
             guard let i = self.posts.firstIndex(where: { $0.id == p.id }) else { return }
             try? FileManager.default.removeItem(at: self.url(for: self.posts[i]))
             self.posts[i].file = file; self.posts[i].caption = caption
+            if self.posts[i].remoteId != nil { self.posts[i].stale = true }
             self.save()
         }
     }
@@ -125,9 +130,15 @@ final class ProfileStore: ObservableObject {
         guard let i = posts.firstIndex(where: { $0.id == p.id }), posts[i].hidden != hidden else { return }
         posts[i].hidden = hidden; save()
     }
-    func setRemote(_ p: ProfilePost, _ id: String?) {
+    func setRemote(_ p: ProfilePost, _ id: String?, caption: String? = nil) {
         guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
-        posts[i].remoteId = id; save()
+        posts[i].remoteId = id; posts[i].stale = false
+        posts[i].capSynced = id == nil ? nil : (caption ?? posts[i].caption)
+        save()
+    }
+    func markCaptionSynced(_ p: ProfilePost, _ caption: String) {
+        guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
+        posts[i].capSynced = caption; save()
     }
 
     func delete(_ p: ProfilePost) {
@@ -172,6 +183,9 @@ struct ProfileTab: View {
     @State private var editing: ProfilePost?
     @EnvironmentObject var model: AppModel
     @State private var showSearch = false
+    @State private var showNotifs = false
+    @State private var notifBadge = 0
+    @AppStorage("notifSeen") private var notifSeen = 0.0
     @State private var lockTab = false
     @State private var showAccount = false
     @State private var listKind: ListKind?
@@ -195,6 +209,7 @@ struct ProfileTab: View {
                 topBar
                 header
                 actions
+                if signedProfile, let s = sum, s.posts > 0 { SharedStatsCard(s: s) }
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
                 galleryTabs
                 gallery
@@ -217,6 +232,7 @@ struct ProfileTab: View {
         }
         .task(id: account.profile?.id) { await reloadSocial() }
         .sheet(isPresented: $showSearch) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
+        .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() } }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(item: $listKind, onDismiss: { Task { await reloadSocial() } }) { k in FollowListSheet(account: account, kind: k.rawValue).modifier(AppearanceScheme()) }
         .onChange(of: pick) { _, item in
@@ -230,9 +246,11 @@ struct ProfileTab: View {
     }
 
     private func reloadSocial() async {
-        guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; return }
+        guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; notifBadge = 0; return }
         sum = await account.summary(me)
         pending = await account.followList("requests").count
+        let seen = notifSeen
+        notifBadge = await account.notifications().filter { ($0.date?.timeIntervalSince1970 ?? 0) > seen }.count
     }
 
     private var signedProfile: Bool { account.signedIn && account.profile != nil }
@@ -243,6 +261,7 @@ struct ProfileTab: View {
                 .font(.title2.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1)
             Spacer()
             if signedProfile {
+                iconButton("bell", label: L("Bildirimler"), badge: notifBadge) { showNotifs = true }
                 iconButton("magnifyingglass", label: L("Kullanıcı ara")) { showSearch = true }
                 iconButton("person.badge.plus", label: L("İstekler"), badge: pending) { listKind = .requests }
             }
@@ -285,6 +304,7 @@ struct ProfileTab: View {
             VStack(alignment: .leading, spacing: 4) {
                 TextField(L("Adını yaz"), text: $store.name)
                     .font(.headline).foregroundStyle(Theme.text).submitLabel(.done)
+                if let b = account.profile?.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
                 HStack(spacing: 6) {
                     Text("\(shownActs.count) aktivite · \(Fmt.num(totalKm, 0)) \(Units.distUnit)").font(.footnote).foregroundStyle(Theme.text2)
                     if let p = account.profile {
@@ -346,6 +366,11 @@ struct ProfileTab: View {
         }
     }
 
+    private func kmBadge(_ p: ProfilePost) -> String? {
+        guard let a = act.activities.first(where: { $0.id == p.activityId }), a.distance >= 100 else { return nil }
+        return Fmt.num(a.distance / Units.distDiv, 1) + " " + Units.distUnit
+    }
+
     @ViewBuilder private var gallery: some View {
         if shownPosts.isEmpty {
             VStack(spacing: 8) {
@@ -358,7 +383,7 @@ struct ProfileTab: View {
         } else {
             LazyVGrid(columns: cols, spacing: 2) {
                 ForEach(shownPosts) { p in
-                    Button { open = p } label: { PostThumb(url: store.url(for: p), locked: lockTab) }.buttonStyle(.plain)
+                    Button { open = p } label: { PostThumb(url: store.url(for: p), locked: lockTab, badge: kmBadge(p)) }.buttonStyle(.plain)
                         .overlay(alignment: .topTrailing) {
                             if p.pinned { Image(systemName: "pin.fill").font(.caption.weight(.bold)).foregroundStyle(.white).padding(6)
                                 .background(.black.opacity(0.45), in: Circle()).padding(6) }
@@ -372,6 +397,7 @@ struct ProfileTab: View {
 struct PostThumb: View {
     let url: URL
     var locked = false
+    var badge: String? = nil
     @State private var img: UIImage?
     var body: some View {
         Color(Theme.card).aspectRatio(3.0 / 4.0, contentMode: .fit)
@@ -391,6 +417,12 @@ struct PostThumb: View {
                         .frame(width: 24, height: 24).background(.black.opacity(0.55), in: Circle()).padding(6)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if let badge {
+                    Text(badge).font(.caption2.weight(.bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).frame(height: 20).background(.black.opacity(0.55), in: Capsule()).padding(6)
+                }
+            }
             .clipped()
             .task(id: url) { img = await Task.detached { ProfileStore.thumbnail(url, maxPixel: 500) }.value }
     }
@@ -407,6 +439,7 @@ struct PostDetail: View {
     @State private var confirm = false
     @State private var caption = ""
     @State private var pinFull = false
+    @State private var likeCount: Int?
     @FocusState private var focus: Bool
     private var cur: ProfilePost { store.posts.first { $0.id == post.id } ?? post }
     private var visibilityNote: String? {
@@ -425,6 +458,9 @@ struct PostDetail: View {
                 VStack(spacing: 2) {
                     Text(post.title).font(.headline).foregroundStyle(Theme.text)
                     Text(post.date.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(AppLang.locale))).font(.subheadline).foregroundStyle(Theme.text2)
+                    if let n = likeCount, !cur.hidden {
+                        Label(LF("%d beğeni", n), systemImage: "heart.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.red).padding(.top, 4)
+                    }
                 }
                 TextField(L("Açıklama ekle…"), text: $caption, axis: .vertical)
                     .lineLimit(1...5).focused($focus).submitLabel(.done)
@@ -455,6 +491,10 @@ struct PostDetail: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bg.ignoresSafeArea())
         .onAppear { caption = post.caption }
+        .task {
+            guard let rid = cur.remoteId, let me = account.userIdValue else { return }
+            likeCount = await account.fetchPosts(of: me).first(where: { $0.id == rid })?.likes
+        }
         .alert(LF("En fazla %d paylaşım sabitlenebilir", ProfileStore.maxPins), isPresented: $pinFull) { Button(L("Tamam")) {} }
         .confirmationDialog(L("Bu paylaşım profilinden silinsin mi? (Fotoğraflar'a kaydettiysen oradaki kopya silinmez.)"), isPresented: $confirm, titleVisibility: .visible) {
             Button(L("Sil"), role: .destructive) {

@@ -139,7 +139,7 @@ struct ArenaSheet: View {
         ForEach(board) { r in
             HStack(spacing: 12) {
                 Text("\(r.rank)").font(.subheadline.weight(.bold)).foregroundStyle(r.rank <= 3 ? Theme.acc : Theme.text2).frame(width: 28)
-                Circle().fill(Color(hex: r.color)).frame(width: 30, height: 30)
+                AvatarView(uid: r.id, name: r.display_name, color: r.color, size: 30)
                 Text(r.is_me ? L("Sen") : r.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Spacer()
                 Text("\(r.cells)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)

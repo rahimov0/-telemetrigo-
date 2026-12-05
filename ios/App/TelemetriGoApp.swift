@@ -76,11 +76,16 @@ final class AppModel: ObservableObject {
         // Herkese açık hücreler değişince ya da hesap hazır olunca sunucuyla eşitle
         let profilePub = MainActor.assumeIsolated { account.$profile }
         // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar
-        Publishers.CombineLatest(profile.$posts, profilePub)
+        Publishers.CombineLatest3(profile.$posts, profile.$avatar, profilePub)
             .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
-            .sink { [weak self] _, _ in
+            .sink { [weak self] _, _, _ in
                 guard let self else { return }
-                Task { @MainActor in await self.postSyncer.run(store: self.profile, account: self.account) }
+                Task { @MainActor in
+                    await self.postSyncer.run(store: self.profile, account: self.account) { [weak self] id in
+                        guard let a = self?.activity.activities.first(where: { $0.id == id }) else { return nil }
+                        return (a.distance / 1000, Int(a.moving))
+                    }
+                }
             }.store(in: &bag)
         Publishers.CombineLatest(explore.$sharedRevision, profilePub)
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)

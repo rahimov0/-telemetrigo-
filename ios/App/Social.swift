@@ -2,11 +2,6 @@ import SwiftUI
 
 enum ListKind: String, Identifiable { case requests, followers, following; var id: String { rawValue } }
 
-private struct Dot: View {
-    let hex: String
-    var body: some View { Circle().fill(Color(hex: hex)).frame(width: 34, height: 34) }
-}
-
 struct PlayerSearchSheet: View {
     @ObservedObject var account: AccountStore
     @Environment(\.dismiss) private var dismiss
@@ -34,7 +29,7 @@ struct PlayerSearchSheet: View {
                     ForEach(hits) { h in
                         Button { open = h } label: {
                             HStack(spacing: 12) {
-                                Dot(hex: h.color)
+                                AvatarView(uid: h.id, name: h.display_name, color: h.color, size: 44)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(h.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                                     Text(h.visibility == "open" ? L("Açık profil") : L("Kapalı profil")).font(.caption).foregroundStyle(Theme.text2)
@@ -76,7 +71,7 @@ struct FollowListSheet: View {
                         HStack(spacing: 12) {
                             Button { if e.map_label == "name" { open = e } } label: {
                                 HStack(spacing: 12) {
-                                    Dot(hex: e.color)
+                                    AvatarView(uid: e.map_label == "name" ? e.id : nil, name: e.map_label == "name" ? e.display_name : L("Anonim oyuncu"), color: e.color, size: 44)
                                     Text(e.map_label == "name" ? e.display_name : L("Anonim oyuncu")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                                     Spacer()
                                 }
@@ -113,52 +108,39 @@ struct PlayerProfileView: View {
     @State private var status: String?
     @State private var items: [(RemotePost, URL)] = []
     @State private var loaded = false
-    @State private var big: URL?
+    @State private var viewer: ViewerStart?
+    @State private var confirmUnfollow = false
+    @State private var reportOpen = false
+    @State private var blockOpen = false
+    @State private var busy = false
+    @State private var note: String?
     private let cols = [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)]
+    private var isMe: Bool { uid == account.userIdValue }
+    private var shownName: String { sum.map { $0.map_label == "name" || isMe ? $0.display_name : L("Anonim oyuncu") } ?? "" }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                HStack { Spacer(); Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc) }
+                topBar
                 if let s = sum {
-                    Circle().fill(Color(hex: s.color)).frame(width: 84, height: 84)
-                        .overlay(Text(String(s.display_name.prefix(1)).uppercased()).font(.largeTitle.weight(.bold)).foregroundStyle(.white))
-                    Text(s.display_name).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
-                    HStack(spacing: 0) {
-                        stat(s.posts, L("gönderi")); stat(s.followers, L("takipçi")); stat(s.following, L("takip")); stat(s.cells, L("alan"))
-                    }.padding(.vertical, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    if uid != account.userIdValue {
-                        Button {
-                            Task {
-                                if status == nil { await account.follow(uid) } else { await account.unfollow(uid) }
-                                status = await account.followStatus(uid)
-                                sum = await account.summary(uid); await loadPosts()
-                            }
-                        } label: {
-                            Text(status == "accepted" ? L("Takiptesin") : status == "pending" ? L("İstek gönderildi") : L("Takip et")).frame(maxWidth: .infinity)
-                        }.buttonStyle(AccButton(height: 46))
-                    }
+                    header(s)
+                    if !isMe { followButton(s) }
+                    if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2) }
                     if s.can_see {
+                        if s.posts > 0 { SharedStatsCard(s: s) }
                         if items.isEmpty && loaded {
-                            Text(L("Henüz gönderi yok")).font(.footnote).foregroundStyle(Theme.text2).padding(.top, 16)
+                            VStack(spacing: 8) {
+                                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Theme.text3)
+                                Text(L("Henüz gönderi yok")).font(.headline).foregroundStyle(Theme.text)
+                            }.padding(.top, 24)
                         }
-                        LazyVGrid(columns: cols, spacing: 2) {
-                            ForEach(items, id: \.0.id) { it in
-                                Button { big = it.1 } label: {
-                                    Color.clear.aspectRatio(1, contentMode: .fit)
-                                        .overlay(AsyncImage(url: it.1) { ph in
-                                            if let i = ph.image { i.resizable().scaledToFill() } else { Theme.card }
-                                        })
-                                        .clipped().contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                            }
-                        }
+                        grid
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "lock.fill").font(.title2).foregroundStyle(Theme.text3)
                             Text(L("Bu profil kapalı")).font(.headline).foregroundStyle(Theme.text)
                             Text(L("Gönderileri görmek için takip isteği gönder; kabul edilirse görünür.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
-                        }.padding(.top, 20)
+                        }.padding(.top, 24).padding(.horizontal, 20)
                     }
                 } else if loaded {
                     Text(L("Profil bulunamadı")).foregroundStyle(Theme.text2).padding(.top, 40)
@@ -167,20 +149,112 @@ struct PlayerProfileView: View {
             .padding(16)
         }
         .background(Theme.bg.ignoresSafeArea())
-        .task {
-            sum = await account.summary(uid); status = sum?.follow_status
-            await loadPosts(); loaded = true
+        .task { await reload() }
+        .fullScreenCover(item: $viewer) { v in
+            PostViewer(account: account, ownerId: uid, ownerName: shownName, ownerColor: sum?.color ?? "#3A3A3C", items: items, start: v.index)
+                .modifier(AppearanceScheme())
         }
-        .fullScreenCover(item: Binding(get: { big.map { BigImage(url: $0) } }, set: { big = $0?.url })) { b in
-            ZStack(alignment: .topTrailing) {
-                Color.black.ignoresSafeArea()
-                AsyncImage(url: b.url) { ph in if let i = ph.image { i.resizable().scaledToFit() } else { ProgressView() } }
-                Button { big = nil } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white.opacity(0.8)).padding() }
+        .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reportOpen, titleVisibility: .visible) {
+            ForEach([L("Uygunsuz ad"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in
+                Button(r) { Task { note = await account.report(uid, reason: r) ? L("Şikâyetin alındı. Teşekkürler.") : L("Şikâyet gönderilemedi.") } }
+            }
+        }
+        .alert(L("Bu oyuncu engellensin mi?"), isPresented: $blockOpen) {
+            Button(L("Engelle"), role: .destructive) { Task { if await account.block(uid) { dismiss() } else { note = L("Engellenemedi.") } } }
+            Button(L("Vazgeç"), role: .cancel) {}
+        } message: { Text(L("Birbirinizin alanlarını ve profillerini göremezsiniz.")) }
+        .confirmationDialog(status == "pending" ? L("Takip isteği geri çekilsin mi?") : L("Takipten çıkılsın mı?"), isPresented: $confirmUnfollow, titleVisibility: .visible) {
+            Button(status == "pending" ? L("İsteği geri çek") : L("Takibi bırak"), role: .destructive) { Task { await toggleFollow() } }
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Text(shownName).font(.headline).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer()
+            if !isMe && sum != nil {
+                Menu {
+                    Button(role: .destructive) { blockOpen = true } label: { Label(L("Engelle"), systemImage: "nosign") }
+                    Button { reportOpen = true } label: { Label(L("Şikâyet et"), systemImage: "flag") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
+                        .frame(width: 38, height: 38).background(Theme.card, in: Circle())
+                }.accessibilityLabel(L("Diğer"))
+            }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
+                    .frame(width: 38, height: 38).background(Theme.card, in: Circle())
+            }.accessibilityLabel(L("Kapat"))
+        }
+    }
+
+    private func header(_ s: PlayerSummary) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 18) {
+                AvatarView(uid: s.map_label == "name" || isMe ? uid : nil, name: shownName, color: s.color, size: 88)
+                    .overlay(Circle().stroke(Color(hex: s.color), lineWidth: 3).padding(-4))
+                HStack(spacing: 0) {
+                    stat(s.posts, L("gönderi")); stat(s.followers, L("takipçi")); stat(s.following, L("takip"))
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(shownName).font(.headline).foregroundStyle(Theme.text)
+                    Image(systemName: s.visibility == "open" ? "globe" : "lock.fill").font(.caption2).foregroundStyle(Theme.text3)
+                }
+                if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
+                Label(LF("%d alan", s.cells), systemImage: "hexagon.fill").font(.footnote).foregroundStyle(Theme.text2)
             }
         }
     }
+
+    @ViewBuilder private func followButton(_ s: PlayerSummary) -> some View {
+        Button {
+            if status == nil { Task { await toggleFollow() } } else { confirmUnfollow = true }
+        } label: {
+            HStack(spacing: 6) {
+                if busy { ProgressView().tint(status == nil ? Theme.onAcc : Theme.text) }
+                else if status == "accepted" { Image(systemName: "checkmark") }
+                else if status == "pending" { Image(systemName: "clock") }
+                Text(status == "accepted" ? L("Takiptesin") : status == "pending" ? L("İstek gönderildi") : (s.visibility == "closed" ? L("Takip isteği gönder") : L("Takip et")))
+            }.frame(maxWidth: .infinity)
+        }
+        .buttonStyle(FollowStyle(filled: status == nil)).disabled(busy)
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: cols, spacing: 2) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                Button { viewer = ViewerStart(index: i) } label: {
+                    Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
+                        .overlay(AsyncImage(url: it.1) { ph in
+                            if let img = ph.image { img.resizable().scaledToFill() } else { Theme.card }
+                        })
+                        .overlay(alignment: .bottomLeading) {
+                            if let d = it.0.distance_km, d > 0 {
+                                Text(Fmt.num(d / (Units.distDiv / 1000), 1) + " " + Units.distUnit).font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 7).frame(height: 20).background(.black.opacity(0.55), in: Capsule()).padding(6)
+                            }
+                        }
+                        .clipped().contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
     private func stat(_ n: Int, _ l: String) -> some View {
-        VStack(spacing: 2) { Text("\(n)").font(.headline).foregroundStyle(Theme.text); Text(l).font(.caption).foregroundStyle(Theme.text2) }.frame(maxWidth: .infinity)
+        VStack(spacing: 2) { Text("\(n)").font(.title3.weight(.bold)).foregroundStyle(Theme.text); Text(l).font(.footnote).foregroundStyle(Theme.text2) }.frame(maxWidth: .infinity)
+    }
+
+    private func reload() async {
+        sum = await account.summary(uid); status = sum?.follow_status
+        await loadPosts(); loaded = true
+    }
+    private func toggleFollow() async {
+        busy = true; defer { busy = false }
+        if status == nil { await account.follow(uid) } else { await account.unfollow(uid) }
+        status = await account.followStatus(uid)
+        sum = await account.summary(uid); await loadPosts()
     }
     private func loadPosts() async {
         guard sum?.can_see == true else { items = []; return }
@@ -190,4 +264,13 @@ struct PlayerProfileView: View {
         items = out
     }
 }
-private struct BigImage: Identifiable { let url: URL; var id: String { url.absoluteString } }
+
+/// Takip düğmesi: takip etmiyorsan dolu, takip ediyorsan çerçeveli
+struct FollowStyle: ButtonStyle {
+    var filled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline)
+            .foregroundStyle(filled ? Theme.onAcc : Theme.text).frame(maxWidth: .infinity, minHeight: 46)
+            .background((filled ? Theme.acc : Theme.card2).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}

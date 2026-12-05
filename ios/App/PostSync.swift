@@ -1,29 +1,61 @@
 import Foundation
+import CryptoKit
+import UIKit
 
-/// Profildeki gönderileri sunucuyla eşler: kilitsiz (ızgara sekmesi) olanlar yüklenir, kilitlenenler sunucudan kaldırılır.
+/// Profildeki gönderileri ve profil resmini sunucuyla eşler: kilitsiz (ızgara sekmesi) olanlar yüklenir, kilitlenenler sunucudan kaldırılır.
 /// Yükleme yalnızca giriş yapmış ve adını gösteren hesapta çalışır; başarısız olursa bir sonraki değişiklikte yeniden denenir.
 final class PostSyncer {
     private var busy = false
     private var again = false
 
-    @MainActor func run(store: ProfileStore, account: AccountStore) async {
+    /// Aktivite kimliğinden (km, saniye) bulan yardımcı
+    @MainActor func run(store: ProfileStore, account: AccountStore, stats: (String) -> (km: Double, sec: Int)?) async {
         if busy { again = true; return }
         busy = true
         defer { busy = false }
         repeat {
             again = false
-            guard account.signedIn, account.canPost else { return }
+            guard account.signedIn else { return }
+            await syncAvatar(store: store, account: account)
+            guard account.canPost else { return }
             for p in store.posts {
-                if !p.hidden && p.remoteId == nil {
-                    let f = store.url(for: p)
-                    if let id = await account.uploadPost(file: f, mime: f.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg", caption: p.caption, activityKind: p.type) {
-                        store.setRemote(p, id)
-                    }
-                } else if p.hidden, let rid = p.remoteId {
+                guard let cur = store.posts.first(where: { $0.id == p.id }) else { continue }
+                // Kilitlenen ya da düzenlenen yayın sunucudan kalkar (düzenleneni aşağıda yeniden yüklenir)
+                if let rid = cur.remoteId, cur.hidden || cur.stale {
                     await account.deletePost(remoteId: rid)
-                    store.setRemote(p, nil)
+                    store.setRemote(cur, nil)
+                }
+                guard let now = store.posts.first(where: { $0.id == p.id }) else { continue }
+                if !now.hidden && now.remoteId == nil {
+                    let f = store.url(for: now)
+                    let st = now.activityId.flatMap { stats($0) }
+                    if let id = await account.uploadPost(file: f, mime: f.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg",
+                                                         caption: now.caption, activityKind: now.type, distanceKm: st?.km, durationS: st?.sec) {
+                        store.setRemote(now, id, caption: now.caption)
+                    }
+                } else if !now.hidden, let rid = now.remoteId, now.capSynced != now.caption {
+                    if await account.setCaption(remoteId: rid, now.caption) { store.markCaptionSynced(now, now.caption) }
                 }
             }
         } while again
+    }
+
+    /// Profil resmi: adını gösteren hesapta herkese açık kovaya yüklenir; anonim hesapta kaldırılır
+    @MainActor private func syncAvatar(store: ProfileStore, account: AccountStore) async {
+        guard let uid = account.userIdValue else { return }
+        let key = "avatarSynced_" + uid
+        let done = UserDefaults.standard.string(forKey: key)
+        if account.profile != nil && !account.canPost {
+            if done != nil { await account.deleteAvatar(); UserDefaults.standard.removeObject(forKey: key) }
+            return
+        }
+        guard account.canPost else { return }
+        guard let img = store.avatar, let data = img.jpegData(compressionQuality: 0.85) else {
+            if done != nil { await account.deleteAvatar(); UserDefaults.standard.removeObject(forKey: key) }
+            return
+        }
+        let sig = SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+        guard sig != done else { return }
+        if await account.uploadAvatar(data) { UserDefaults.standard.set(sig, forKey: key) }
     }
 }

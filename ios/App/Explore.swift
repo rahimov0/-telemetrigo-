@@ -462,8 +462,7 @@ struct PlayerCard: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
-                Circle().fill(Color(hex: cell.profiles?.color ?? "#9CA3AF")).frame(width: 44, height: 44)
-                    .overlay(Image(systemName: named ? "person.fill" : "eye.slash.fill").foregroundStyle(.white.opacity(0.9)))
+                AvatarView(uid: named ? cell.user_id : nil, name: title, color: cell.profiles?.color ?? "#9CA3AF", size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                     Text((named ? (cell.profiles?.visibility == "open" ? L("Açık profil") : L("Kapalı profil")) : L("Kimliğini gizliyor")) + (cell.shielded ? " · " + L("Kalkanlı") : "")).font(.footnote).foregroundStyle(Theme.text2)

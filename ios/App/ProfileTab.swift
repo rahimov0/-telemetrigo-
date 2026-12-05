@@ -233,7 +233,7 @@ struct ProfileTab: View {
         .task(id: account.profile?.id) { await reloadSocial() }
         .sheet(isPresented: $showSearch) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() }; model.refreshSocialBadge() }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
-        .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account).modifier(AppearanceScheme()) }
+        .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account, store: store).modifier(AppearanceScheme()) }
         .sheet(item: $listKind, onDismiss: { Task { await reloadSocial() } }) { k in FollowListSheet(account: account, kind: k.rawValue).modifier(AppearanceScheme()) }
         .onChange(of: pick) { _, item in
             guard let item else { return }
@@ -446,7 +446,6 @@ struct PostDetail: View {
     private var visibilityNote: String? {
         if cur.hidden { return L("Bu gönderiyi yalnızca sen görürsün.") }
         if !account.signedIn { return L("Hesap açarsan takipçilerin bu gönderiyi görebilir.") }
-        if !account.canPost { return L("Başkalarının görmesi için hesap ayarlarında \"Haritada adım görünsün\" seç.") }
         return L("Profilinde görünüyor; takipçilerin ve (açık profilse) herkes görebilir.")
     }
     var body: some View {

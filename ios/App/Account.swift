@@ -2,6 +2,7 @@ import SwiftUI
 import KrovaCore
 import AuthenticationServices
 import CryptoKit
+import PhotosUI
 import Security
 
 /// Sunucu (Supabase). Yayın anahtarı istemcide durması için tasarlanmış; asıl koruma satır düzeyinde yetkidedir.
@@ -293,117 +294,31 @@ struct AccountCard: View {
 
 struct AccountSheet: View {
     @ObservedObject var account: AccountStore
+    var store: ProfileStore? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var mapLabel = "anonymous"
     @State private var visibility = "closed"
-    @State private var color = "#2DD4BF"
     @State private var bio = ""
     @State private var nick = ""
-    @State private var nickState = ""      // "", ok, taken, invalid, same
+    @State private var nickState = ""      // "", ok, taken, invalid
     @State private var nickError: String?
     @State private var terms = false
     @State private var confirmDelete = false
-    private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
+    @State private var pick: PhotosPickerItem?
+    @State private var avatar: UIImage?
 
     var body: some View {
         NavigationStack {
-            List {
-                if !account.signedIn {
-                    Section {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L("Hesap yalnızca takip etmek, ortak haritada görünmek ve ileride alan oyununa katılmak için gerekir. Hesapsız kullanım aynen sürer.")).font(.subheadline).foregroundStyle(Theme.text2)
-                            SignInWithAppleButton(.continue, onRequest: account.prepare, onCompletion: account.complete)
-                                .signInWithAppleButtonStyle(.white).frame(height: 48).clipShape(RoundedRectangle(cornerRadius: 12))
-                            Text(L("Boy, kilo ve sağlık verilerin hiçbir zaman sunucuya gönderilmez.")).font(.caption).foregroundStyle(Theme.text3)
-                        }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                    }
-                } else {
-                    Section {
-                        TextField(L("Görünen ad"), text: $name).textInputAutocapitalization(.words)
-                    } header: { Text(L("Profil")) } footer: { Text(L("2–24 karakter. Gerçek adını yazmak zorunda değilsin.")) }
-                    .listRowBackground(Theme.card)
-
-                    Section {
-                        HStack(spacing: 4) {
-                            Text("@").foregroundStyle(Theme.text3)
-                            TextField(L("kullanici_adi"), text: $nick).textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .onChange(of: nick) { _, t in
-                                    let f = String(t.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }.prefix(20))
-                                    if f != t { nick = f }
-                                }
-                            if nickState == "ok" { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
-                            else if nickState == "taken" || nickState == "invalid" { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.err) }
-                        }
-                        .task(id: nick) { await checkNick() }
-                    } header: { Text(L("Kullanıcı adı")) } footer: {
-                        Text(nickError ?? (nickState == "taken" ? L("Bu kullanıcı adı alınmış") : nickState == "invalid" ? L("3–20 karakter; harf, rakam, _ ve .") : L("Herkese özeldir; istediğin zaman değiştirebilirsin.")))
-                    }
-                    .listRowBackground(Theme.card)
-
-                    Section {
-                        TextField(L("Kısa biyografi"), text: $bio, axis: .vertical).lineLimit(1...3)
-                            .onChange(of: bio) { _, t in if t.count > 150 { bio = String(t.prefix(150)) } }
-                    } header: { Text(L("Hakkında")) } footer: { Text("\(bio.count)/150") }
-                    .listRowBackground(Theme.card)
-
-                    Section {
-                        OptionTiles(selection: $mapLabel, tint: .blue, options: [
-                            TileOption(value: "anonymous", title: L("Anonim"), icon: "eye.slash.fill"),
-                            TileOption(value: "name", title: L("Adım"), icon: "person.fill")])
-                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                    } header: { Text(L("Haritada görünüş")) } footer: { Text(L("Ortak haritada alanın anonim ya da adınla görünür.")) }
-
-                    Section {
-                        OptionTiles(selection: $visibility, tint: .green, options: [
-                            TileOption(value: "closed", title: L("Kapalı"), icon: "lock.fill"),
-                            TileOption(value: "open", title: L("Açık"), icon: "globe")])
-                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                    } header: { Text(L("Profil")) } footer: { Text(L("Açık: herkes takip edebilir. Kapalı: takip isteğini sen onaylarsın.")) }
-
-                    Section {
-                        HStack(spacing: 14) {
-                            ForEach(palette, id: \.self) { c in
-                                Circle().fill(Color(hex: c)).frame(width: 34, height: 34)
-                                    .overlay(Circle().stroke(Theme.text, lineWidth: color == c ? 3 : 0).padding(-4))
-                                    .onTapGesture { color = c }
-                            }
-                        }.padding(.vertical, 4)
-                    } header: { Text(L("Harita rengi")) }
-                    .listRowBackground(Theme.card)
-
-                    if account.profile?.accepted_terms_at == nil {
-                        Section {
-                            Toggle(isOn: $terms) { Text(L("Kullanım koşullarını ve gizlilik politikasını kabul ediyorum")).font(.subheadline) }
-                            Link(L("Gizlilik politikasını oku"), destination: Backend.termsURL)
-                        }.listRowBackground(Theme.card)
-                    }
-
-                    Section {
-                        Button {
-                            Task {
-                                if await account.save(name: name, mapLabel: mapLabel, visibility: visibility, color: color, acceptTerms: terms) {
-                                    if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
-                                    if !nick.isEmpty && nick != (account.profile?.username ?? "") {
-                                        if let err = await account.saveUsername(nick) { nickError = err; return }
-                                    }
-                                    dismiss()
-                                }
-                            }
-                        } label: { Text(L("Kaydet")).frame(maxWidth: .infinity).font(.headline) }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).count < 2 || (account.profile?.accepted_terms_at == nil && !terms) || account.busy)
-                    }.listRowBackground(Theme.card)
-
-                    Section {
-                        Button(L("Çıkış yap")) { account.signOut(); dismiss() }
-                        Button(L("Hesabı sil"), role: .destructive) { confirmDelete = true }
-                    } footer: { Text(L("Hesabı silmek profilini, takiplerini ve sunucudaki tüm paylaşımlarını kalıcı olarak siler. Cihazındaki aktiviteler silinmez.")) }
-                    .listRowBackground(Theme.card)
+            ScrollView {
+                VStack(spacing: 20) {
+                    if !account.signedIn { signInCard } else { form }
+                    if let e = account.error { Text(e).font(.footnote).foregroundStyle(Theme.err).frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                if let e = account.error { Section { Text(e).font(.footnote).foregroundStyle(Theme.err) }.listRowBackground(Theme.card) }
+                .padding(16).padding(.bottom, 24)
             }
-            .scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
-            .navigationTitle(L("Hesap")).navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(L("Profili düzenle")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Bitti")) { dismiss() } } }
             .overlay { if account.busy { ProgressView().controlSize(.large) } }
             .alert(L("Hesap silinsin mi?"), isPresented: $confirmDelete) {
@@ -413,10 +328,145 @@ struct AccountSheet: View {
         }
         .onAppear { fill() }
         .onChange(of: account.profile) { _, _ in fill() }
+        .onChange(of: pick) { _, item in
+            guard let item, let store else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) {
+                    await MainActor.run { store.setAvatar(img); avatar = store.avatar }
+                }
+            }
+        }
     }
+
+    private var signInCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("Hesap yalnızca takip etmek, ortak haritada görünmek ve ileride alan oyununa katılmak için gerekir. Hesapsız kullanım aynen sürer.")).font(.subheadline).foregroundStyle(Theme.text2)
+            SignInWithAppleButton(.continue, onRequest: account.prepare, onCompletion: account.complete)
+                .signInWithAppleButtonStyle(.white).frame(height: 48).clipShape(RoundedRectangle(cornerRadius: 12))
+            Text(L("Boy, kilo ve sağlık verilerin hiçbir zaman sunucuya gönderilmez.")).font(.caption).foregroundStyle(Theme.text3)
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        // Profil resmi
+        VStack(spacing: 10) {
+            ZStack {
+                Circle().fill(Color(hex: account.profile?.color ?? "#3A3A3C"))
+                Text(String(name.prefix(1)).uppercased()).font(.system(size: 38, weight: .bold)).foregroundStyle(.white)
+                if let a = avatar ?? store?.avatar { Image(uiImage: a).resizable().scaledToFill() }
+            }
+            .frame(width: 96, height: 96).clipShape(Circle())
+            if store != nil {
+                PhotosPicker(selection: $pick, matching: .images) {
+                    Text(L("Fotoğrafı değiştir")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.acc)
+                }
+            }
+        }.frame(maxWidth: .infinity).padding(.top, 4)
+
+        // Bilgiler
+        card {
+            fieldRow(L("Ad")) {
+                TextField(L("Görünen ad"), text: $name).textInputAutocapitalization(.words)
+            }
+            Divider().overlay(Theme.text3.opacity(0.25)).padding(.leading, 14)
+            fieldRow(L("Kullanıcı adı")) {
+                HStack(spacing: 4) {
+                    Text("@").foregroundStyle(Theme.text3)
+                    TextField(L("kullanici_adi"), text: $nick).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onChange(of: nick) { _, t in
+                            let f = String(t.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }.prefix(20))
+                            if f != t { nick = f }
+                        }
+                    if nickState == "ok" { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
+                    else if nickState == "taken" || nickState == "invalid" { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.err) }
+                }
+                .task(id: nick) { await checkNick() }
+            }
+            Divider().overlay(Theme.text3.opacity(0.25)).padding(.leading, 14)
+            fieldRow(L("Hakkında"), top: true) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    TextField(L("Kısa biyografi"), text: $bio, axis: .vertical).lineLimit(1...4)
+                        .onChange(of: bio) { _, t in if t.count > 150 { bio = String(t.prefix(150)) } }
+                    Text("\(bio.count)/150").font(.caption2).foregroundStyle(Theme.text3)
+                }
+            }
+        }
+        Text(nickError ?? (nickState == "taken" ? L("Bu kullanıcı adı alınmış") : nickState == "invalid" ? L("3–20 karakter; harf, rakam, _ ve .") : L("Kullanıcı adın herkese özeldir; istediğin zaman değiştirebilirsin. Ad 2–24 karakter olur, gerçek adını yazmak zorunda değilsin.")))
+            .font(.footnote).foregroundStyle(nickError != nil || nickState == "taken" || nickState == "invalid" ? Theme.err : Theme.text3)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, -10)
+
+        // Hesap türü
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Hesap türü")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text2).padding(.horizontal, 4)
+            OptionTiles(selection: $visibility, tint: .green, options: [
+                TileOption(value: "closed", title: L("Kapalı"), icon: "lock.fill"),
+                TileOption(value: "open", title: L("Açık"), icon: "globe")])
+            Text(visibility == "open" ? L("Açık: herkes seni takip edebilir ve gönderilerini görür.") : L("Kapalı: takip isteğini sen onaylarsın; gönderilerini yalnızca onayladıkların görür."))
+                .font(.footnote).foregroundStyle(Theme.text3).padding(.horizontal, 4)
+        }
+
+        // Engellenenler
+        card {
+            NavigationLink { BlockedListView(account: account) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "nosign").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text2).frame(width: 28)
+                    Text(L("Engellenenler")).foregroundStyle(Theme.text)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
+                }.padding(14).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+
+        if account.profile?.accepted_terms_at == nil {
+            card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(isOn: $terms) { Text(L("Kullanım koşullarını ve gizlilik politikasını kabul ediyorum")).font(.subheadline) }
+                    Link(L("Gizlilik politikasını oku"), destination: Backend.termsURL).font(.subheadline)
+                }.padding(14)
+            }
+        }
+
+        Button {
+            Task {
+                nickError = nil
+                if await account.save(name: name, mapLabel: account.profile?.map_label ?? "anonymous", visibility: visibility, color: account.profile?.color ?? "#2DD4BF", acceptTerms: terms) {
+                    if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
+                    if !nick.isEmpty && nick != (account.profile?.username ?? "") {
+                        if let err = await account.saveUsername(nick) { nickError = err; return }
+                    }
+                    dismiss()
+                }
+            }
+        } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
+        .buttonStyle(AccButton(height: 50))
+        .disabled(name.trimmingCharacters(in: .whitespaces).count < 2 || (account.profile?.accepted_terms_at == nil && !terms) || account.busy || nickState == "taken" || nickState == "invalid")
+
+        card {
+            Button { account.signOut(); dismiss() } label: {
+                HStack { Text(L("Çıkış yap")).foregroundStyle(Theme.text); Spacer() }.padding(14).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Divider().overlay(Theme.text3.opacity(0.25)).padding(.leading, 14)
+            Button { confirmDelete = true } label: {
+                HStack { Text(L("Hesabı sil")).foregroundStyle(Theme.err); Spacer() }.padding(14).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+        Text(L("Hesabı silmek profilini, takiplerini ve sunucudaki tüm paylaşımlarını kalıcı olarak siler. Cihazındaki aktiviteler silinmez.")).font(.footnote).foregroundStyle(Theme.text3)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, -10)
+    }
+
+    private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        VStack(spacing: 0) { c() }.background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+    private func fieldRow<C: View>(_ label: String, top: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
+        HStack(alignment: top ? .top : .center, spacing: 12) {
+            Text(label).font(.subheadline).foregroundStyle(Theme.text2).frame(width: 92, alignment: .leading).padding(.top, top ? 2 : 0)
+            c().foregroundStyle(Theme.text)
+        }.padding(14)
+    }
+
     private func fill() {
         guard let p = account.profile else { return }
-        name = p.display_name; mapLabel = p.map_label; visibility = p.visibility; color = p.color; bio = p.bio ?? ""
+        name = p.display_name; visibility = p.visibility; bio = p.bio ?? ""
         if nick.isEmpty { nick = p.username ?? "" }
     }
     private func checkNick() async {
@@ -429,6 +479,90 @@ struct AccountSheet: View {
         let ok = await account.usernameAvailable(t)
         if Task.isCancelled { return }
         nickState = ok == true ? "ok" : (ok == false ? "taken" : "")
+    }
+}
+
+/// Keşif sekmesindeki harita ayarları: ortak haritada nasıl göründüğün. Profilden bağımsızdır.
+struct MapSettingsSheet: View {
+    @ObservedObject var account: AccountStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var mapLabel = "anonymous"
+    @State private var color = "#2DD4BF"
+    private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L("Haritada görünüş")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text2).padding(.horizontal, 4)
+                        OptionTiles(selection: $mapLabel, tint: .blue, options: [
+                            TileOption(value: "anonymous", title: L("Anonim"), icon: "eye.slash.fill"),
+                            TileOption(value: "name", title: L("Adım"), icon: "person.fill")])
+                        Text(mapLabel == "name" ? L("Alanların ortak haritada adınla ve profil fotoğrafınla görünür; dokunanlar profiline gidebilir.") : L("Alanların ortak haritada isimsiz görünür. Adın ve profil fotoğrafın haritada gösterilmez."))
+                            .font(.footnote).foregroundStyle(Theme.text3).padding(.horizontal, 4)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L("Harita rengi")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text2).padding(.horizontal, 4)
+                        HStack(spacing: 14) {
+                            ForEach(palette, id: \.self) { c in
+                                Circle().fill(Color(hex: c)).frame(width: 34, height: 34)
+                                    .overlay(Circle().stroke(Theme.text, lineWidth: color == c ? 3 : 0).padding(-4))
+                                    .onTapGesture { UISelectionFeedbackGenerator().selectionChanged(); color = c }
+                            }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        Text(L("Bu ayarlar yalnızca haritayı etkiler. Profilin ve gönderilerin Profil sekmesindeki ayarlara göre görünür.")).font(.footnote).foregroundStyle(Theme.text3).padding(.horizontal, 4)
+                    }
+                    Button {
+                        Task {
+                            guard let p = account.profile else { return }
+                            if await account.save(name: p.display_name, mapLabel: mapLabel, visibility: p.visibility, color: color, acceptTerms: false) { dismiss() }
+                        }
+                    } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
+                    .buttonStyle(AccButton(height: 50)).disabled(account.busy)
+                }.padding(16)
+            }
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(L("Harita ayarları")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Bitti")) { dismiss() } } }
+        }
+        .onAppear { if let p = account.profile { mapLabel = p.map_label; color = p.color } }
+    }
+}
+
+/// Engellediklerim: engeli buradan kaldırabilirsin
+struct BlockedListView: View {
+    @ObservedObject var account: AccountStore
+    @State private var items: [BlockedItem] = []
+    @State private var loaded = false
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 8) {
+                ForEach(items) { b in
+                    HStack(spacing: 12) {
+                        AvatarView(uid: nil, name: b.display_name.replacingOccurrences(of: "@", with: ""), color: b.color, size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(b.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                            if let u = b.username, !b.display_name.hasPrefix("@") { Text("@" + u).font(.caption).foregroundStyle(Theme.text2) }
+                        }
+                        Spacer()
+                        Button(L("Engeli kaldır")) { Task { if await account.unblock(b.id) { items.removeAll { $0.id == b.id } } } }
+                            .buttonStyle(GhostButton(height: 34))
+                    }.padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                if items.isEmpty && loaded {
+                    VStack(spacing: 8) {
+                        Image(systemName: "nosign").font(.system(size: 28)).foregroundStyle(Theme.text3)
+                        Text(L("Kimseyi engellemedin")).font(.headline).foregroundStyle(Theme.text)
+                        Text(L("Engellediğin kişiler seni ve alanlarını göremez; sen de onları göremezsin. Engeli buradan kaldırabilirsin.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+                    }.padding(.top, 40).padding(.horizontal, 20)
+                }
+            }.padding(16)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(L("Engellenenler")).navigationBarTitleDisplayMode(.inline)
+        .task { items = await account.blockedList(); loaded = true }
     }
 }
 
@@ -445,11 +579,12 @@ struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let displa
 struct PlayerSummary: Decodable {
     let display_name: String; let color: String; let visibility: String; let map_label: String
     let followers: Int; let following: Int; let posts: Int; let cells: Int; let can_see: Bool; let follow_status: String?
-    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?; let username: String?
+    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?; let username: String?; let revealed: Bool?
 }
+struct BlockedItem: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let username: String? }
 /// Bir gönderi: küçük kopya (ızgara) ve tam boy (görüntüleyici) adresleriyle
 struct PostItem: Identifiable { let post: RemotePost; let thumb: URL; let full: URL; var id: String { post.id } }
-struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let map_label: String; let status: String }
+struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let map_label: String; let status: String; let username: String?; var mine: String? }
 struct RemotePost: Decodable, Identifiable, Hashable {
     let id: String; let media_path: String; let caption: String?; let created_at: String
     let activity_kind: String?; let distance_km: Double?; let duration_s: Int?; let likes: Int; var liked: Bool
@@ -473,7 +608,19 @@ extension AccountStore {
         return try? JSONDecoder().decode(T.self, from: d)
     }
     func searchPlayers(_ q: String) async -> [PlayerHit] { await call("rest/v1/rpc/search_players", ["q": q], as: [PlayerHit].self) ?? [] }
-    func summary(_ uid: String) async -> PlayerSummary? { await call("rest/v1/rpc/profile_summary", ["uid": uid], as: [PlayerSummary].self)?.first }
+    func summary(_ uid: String, username: String? = nil) async -> PlayerSummary? {
+        var b: [String: Any] = ["uid": uid]; if let u = username { b["u"] = u }
+        return await call("rest/v1/rpc/profile_summary", b, as: [PlayerSummary].self)?.first
+    }
+    func blockedList() async -> [BlockedItem] { await call("rest/v1/rpc/blocked_list", [:], as: [BlockedItem].self) ?? [] }
+    @discardableResult func unblock(_ uid: String) async -> Bool {
+        guard let s = session, let tok = await validToken() else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/blocks"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "blocker", value: "eq.\(s.userId)"), URLQueryItem(name: "blocked", value: "eq.\(uid)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "DELETE"; apply(&req, tok)
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
     func followList(_ kind: String) async -> [FollowEntry] { await call("rest/v1/rpc/follow_list", ["kind": kind], as: [FollowEntry].self) ?? [] }
 
     /// Takip isteğini kabul (true) ya da reddet (false)
@@ -554,7 +701,9 @@ extension AccountStore {
         del.httpBody = try? JSONSerialization.data(withJSONObject: ["prefixes": [path, Self.thumbPath(path)]])
         _ = try? await URLSession.shared.data(for: del)
     }
-    var canPost: Bool { profile?.map_label == "name" }
+    var canPost: Bool { profile != nil }
+    /// Profil resmi herkese açık kovada durur; yalnızca haritada adını gösterenlerde yüklenir
+    var canAvatar: Bool { profile?.map_label == "name" }
 }
 
 

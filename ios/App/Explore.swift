@@ -178,6 +178,7 @@ struct ExploreView: View {
     @State private var othersLoaded = false
     @State private var stats: MyStats?
     @State private var arena = false
+    @State private var showMapSettings = false
     @State private var unread = 0
     @AppStorage("feedSeen") private var feedSeen = 0.0
     @State private var fetchTask: Task<Void, Never>?
@@ -243,6 +244,7 @@ struct ExploreView: View {
                 }
             }.modifier(AppearanceScheme())
         }
+        .sheet(isPresented: $showMapSettings) { MapSettingsSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(item: $selected) { o in PlayerCard(account: account, cell: o).presentationDetents([.height(390)]).environment(\.colorScheme, .dark) }
         .background(Theme.bg)
         .onAppear { cam = .userLocation(fallback: store.bounds.map { .region($0) } ?? .automatic); refresh() }
@@ -295,6 +297,15 @@ struct ExploreView: View {
         .padding(.horizontal, 12).padding(.bottom, 8 + Theme.tabBarSpace)
     }
 
+    @ViewBuilder private var gearButton: some View {
+        if account.profile != nil {
+            Button { showMapSettings = true } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                    .frame(width: 30, height: 30).background(Color.white.opacity(0.1), in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel(L("Harita ayarları"))
+        }
+    }
+
     /// "Benim": yalnızca kendi keşfin (hesap gerekmez)
     @ViewBuilder private var personalPanel: some View {
         HStack {
@@ -302,6 +313,7 @@ struct ExploreView: View {
             Spacer()
             Text(LF("%d aktivite", store.activityCount)).font(.caption.weight(.semibold)).foregroundStyle(Theme.text2)
                 .padding(.horizontal, 10).frame(height: 26).background(Color.white.opacity(0.08), in: Capsule())
+            gearButton
         }
         if store.cellCount == 0 {
             Text(store.busy ? L("Rotalar işleniyor…") : L("Henüz keşfedilmiş yer yok. Aktivite kaydedince yürüdüğün yerler burada açılır; her aktivite için haritaya işlensin mi diye seçebilirsin.")).font(.subheadline).foregroundStyle(Theme.text2)
@@ -329,6 +341,7 @@ struct ExploreView: View {
                     .foregroundStyle(Theme.text).padding(.horizontal, 12).frame(height: 30).background(Color.white.opacity(0.1), in: Capsule())
                 }.buttonStyle(.plain)
             }
+            gearButton
         }
         if account.profile == nil {
             Text(L("Alan oyununa katılmak için Profil sekmesinden hesabını tamamla.")).font(.subheadline).foregroundStyle(Theme.text2)

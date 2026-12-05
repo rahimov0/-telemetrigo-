@@ -46,18 +46,31 @@ struct PlayerSearchSheet: View {
             }
         }
         .padding(16).background(Theme.bg.ignoresSafeArea())
-        .sheet(item: $open) { h in PlayerProfileView(account: account, uid: h.id).modifier(AppearanceScheme()) }
+        .sheet(item: $open) { h in PlayerProfileView(account: account, uid: h.id, username: h.username).modifier(AppearanceScheme()) }
     }
 }
 
 struct FollowListSheet: View {
     @ObservedObject var account: AccountStore
-    let kind: String
+    @State private var kind: String
     @Environment(\.dismiss) private var dismiss
     @State private var items: [FollowEntry] = []
     @State private var loaded = false
     @State private var open: FollowEntry?
-    private var title: String { kind == "requests" ? L("Takip istekleri") : kind == "followers" ? L("Takipçilerim") : L("Takip ettiklerim") }
+    @State private var act: Act?
+    @State private var busyId: String?
+
+    init(account: AccountStore, kind: String) { self.account = account; _kind = State(initialValue: kind) }
+
+    private enum Act: Identifiable {
+        case remove(FollowEntry), unfollow(FollowEntry), block(FollowEntry)
+        var entry: FollowEntry { switch self { case .remove(let e), .unfollow(let e), .block(let e): return e } }
+        var id: String { switch self { case .remove(let e): return "r" + e.id; case .unfollow(let e): return "u" + e.id; case .block(let e): return "b" + e.id } }
+        var title: String { switch self { case .remove: return L("Takipçi çıkarılsın mı?"); case .unfollow: return L("Takipten çıkılsın mı?"); case .block: return L("Bu oyuncu engellensin mi?") } }
+        var button: String { switch self { case .remove: return L("Çıkar"); case .unfollow: return L("Takibi bırak"); case .block: return L("Engelle") } }
+    }
+    private var title: String { kind == "requests" ? L("Takip istekleri") : L("Takip") }
+
     var body: some View {
         VStack(spacing: 12) {
             HStack {
@@ -65,28 +78,15 @@ struct FollowListSheet: View {
                 Spacer()
                 Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
             }
+            if kind != "requests" {
+                Picker("", selection: $kind) {
+                    Text(L("Takipçiler")).tag("followers")
+                    Text(L("Takip edilenler")).tag("following")
+                }.pickerStyle(.segmented)
+            }
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(items) { e in
-                        HStack(spacing: 12) {
-                            Button { if e.map_label == "name" { open = e } } label: {
-                                HStack(spacing: 12) {
-                                    AvatarView(uid: e.map_label == "name" ? e.id : nil, name: e.map_label == "name" ? e.display_name : L("Anonim oyuncu"), color: e.color, size: 44)
-                                    Text(e.map_label == "name" ? e.display_name : L("Anonim oyuncu")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                                    Spacer()
-                                }
-                            }.buttonStyle(.plain)
-                            if kind == "requests" {
-                                Button(L("Kabul")) { Task { if await account.respond(to: e.id, accept: true) { items.removeAll { $0.id == e.id } } } }
-                                    .buttonStyle(AccButton(height: 36))
-                                Button(L("Sil")) { Task { if await account.respond(to: e.id, accept: false) { items.removeAll { $0.id == e.id } } } }
-                                    .buttonStyle(GhostButton(height: 36))
-                            } else if kind == "followers" {
-                                Button(L("Çıkar")) { Task { if await account.respond(to: e.id, accept: false) { items.removeAll { $0.id == e.id } } } }
-                                    .buttonStyle(GhostButton(height: 36))
-                            }
-                        }.padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
+                    ForEach(items) { e in row(e) }
                     if items.isEmpty && loaded {
                         Text(kind == "requests" ? L("Bekleyen istek yok.") : L("Liste boş.")).font(.footnote).foregroundStyle(Theme.text2).padding(.top, 20)
                     }
@@ -94,8 +94,72 @@ struct FollowListSheet: View {
             }
         }
         .padding(16).background(Theme.bg.ignoresSafeArea())
-        .task { items = await account.followList(kind); loaded = true }
-        .sheet(item: $open) { e in PlayerProfileView(account: account, uid: e.id).modifier(AppearanceScheme()) }
+        .task(id: kind) { loaded = false; items = await account.followList(kind); loaded = true }
+        .sheet(item: $open) { e in PlayerProfileView(account: account, uid: e.id, username: e.username).modifier(AppearanceScheme()) }
+        .confirmationDialog(act?.title ?? "", isPresented: Binding(get: { act != nil }, set: { if !$0 { act = nil } }), titleVisibility: .visible, presenting: act) { a in
+            Button(a.button, role: .destructive) { Task { await perform(a) } }
+        }
+    }
+
+    private func row(_ e: FollowEntry) -> some View {
+        HStack(spacing: 12) {
+            Button { open = e } label: {
+                HStack(spacing: 12) {
+                    AvatarView(uid: e.map_label == "name" ? e.id : nil, name: e.display_name, color: e.color, size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                        if let u = e.username, !u.isEmpty { Text("@" + u).font(.caption).foregroundStyle(Theme.text2).lineLimit(1) }
+                    }
+                    Spacer(minLength: 4)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if kind == "requests" {
+                Button(L("Kabul")) { Task { if await account.respond(to: e.id, accept: true) { items.removeAll { $0.id == e.id } } } }
+                    .buttonStyle(AccButton(height: 34))
+                Button(L("Sil")) { Task { if await account.respond(to: e.id, accept: false) { items.removeAll { $0.id == e.id } } } }
+                    .buttonStyle(GhostButton(height: 34))
+            } else if kind == "followers" {
+                if e.mine == nil {
+                    Button(L("Sen de takip et")) { Task { await followBack(e) } }.buttonStyle(AccButton(height: 34)).disabled(busyId == e.id)
+                } else {
+                    Button(e.mine == "pending" ? L("İstek gönderildi") : L("Takiptesin")) { act = .unfollow(e) }.buttonStyle(GhostButton(height: 34))
+                }
+                moreMenu(e, remove: true)
+            } else {
+                Button(e.status == "pending" ? L("İstek gönderildi") : L("Takiptesin")) { act = .unfollow(e) }.buttonStyle(GhostButton(height: 34))
+                moreMenu(e, remove: false)
+            }
+        }.padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func moreMenu(_ e: FollowEntry, remove: Bool) -> some View {
+        Menu {
+            if remove { Button(role: .destructive) { act = .remove(e) } label: { Label(L("Takipçiyi çıkar"), systemImage: "person.fill.xmark") } }
+            Button(role: .destructive) { act = .block(e) } label: { Label(L("Engelle"), systemImage: "nosign") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text2).frame(width: 30, height: 34).contentShape(Rectangle())
+        }.accessibilityLabel(L("Diğer"))
+    }
+
+    private func perform(_ a: Act) async {
+        let e = a.entry
+        switch a {
+        case .remove:
+            if await account.respond(to: e.id, accept: false) { items.removeAll { $0.id == e.id } }
+        case .unfollow:
+            if await account.unfollow(e.id) {
+                if kind == "following" { items.removeAll { $0.id == e.id } }
+                else if let i = items.firstIndex(where: { $0.id == e.id }) { items[i].mine = nil }
+            }
+        case .block:
+            if await account.block(e.id) { items.removeAll { $0.id == e.id } }
+        }
+    }
+    private func followBack(_ e: FollowEntry) async {
+        busyId = e.id; defer { busyId = nil }
+        await account.follow(e.id)
+        let st = await account.followStatus(e.id)
+        if let i = items.firstIndex(where: { $0.id == e.id }) { items[i].mine = st }
     }
 }
 
@@ -103,6 +167,7 @@ struct FollowListSheet: View {
 struct PlayerProfileView: View {
     @ObservedObject var account: AccountStore
     let uid: String
+    var username: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var sum: PlayerSummary?
     @State private var status: String?
@@ -116,7 +181,7 @@ struct PlayerProfileView: View {
     @State private var note: String?
     private let cols = [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)]
     private var isMe: Bool { uid == account.userIdValue }
-    private var shownName: String { sum.map { $0.map_label == "name" || isMe ? $0.display_name : L("Anonim oyuncu") } ?? "" }
+    private var shownName: String { sum?.display_name ?? "" }
 
     var body: some View {
         ScrollView {
@@ -191,7 +256,7 @@ struct PlayerProfileView: View {
     private func header(_ s: PlayerSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 18) {
-                AvatarView(uid: s.map_label == "name" || isMe ? uid : nil, name: shownName, color: s.color, size: 88)
+                AvatarView(uid: s.map_label == "name" ? uid : nil, name: shownName, color: s.color, size: 88)
                     .overlay(Circle().stroke(Color(hex: s.color), lineWidth: 3).padding(-4))
                 HStack(spacing: 0) {
                     stat(s.posts, L("gönderi")); stat(s.followers, L("takipçi")); stat(s.following, L("takip"))
@@ -248,14 +313,14 @@ struct PlayerProfileView: View {
     }
 
     private func reload() async {
-        sum = await account.summary(uid); status = sum?.follow_status
+        sum = await account.summary(uid, username: username); status = sum?.follow_status
         await loadPosts(); loaded = true
     }
     private func toggleFollow() async {
         busy = true; defer { busy = false }
         if status == nil { await account.follow(uid) } else { await account.unfollow(uid) }
         status = await account.followStatus(uid)
-        sum = await account.summary(uid); await loadPosts()
+        sum = await account.summary(uid, username: username); await loadPosts()
     }
     private func loadPosts() async {
         guard sum?.can_see == true else { items = []; return }

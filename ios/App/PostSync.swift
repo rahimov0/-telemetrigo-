@@ -45,11 +45,11 @@ final class PostSyncer {
         guard let uid = account.userIdValue else { return }
         let key = "avatarSynced_" + uid
         let done = UserDefaults.standard.string(forKey: key)
-        if account.profile != nil && !account.canPost {
+        if account.profile != nil && !account.canAvatar {
             if done != nil { await account.deleteAvatar(); UserDefaults.standard.removeObject(forKey: key) }
             return
         }
-        guard account.canPost else { return }
+        guard account.canAvatar else { return }
         guard let img = store.avatar, let data = img.jpegData(compressionQuality: 0.85) else {
             if done != nil { await account.deleteAvatar(); UserDefaults.standard.removeObject(forKey: key) }
             return

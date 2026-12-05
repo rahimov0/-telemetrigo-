@@ -50,7 +50,7 @@ final class AppModel: ObservableObject {
     let postSyncer = PostSyncer()
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
-    @Published var tab = 0   // 0 Özet · 1 Keşif · 2 Profil
+    @Published var tab = ProcessInfo.processInfo.arguments.contains("-qaProfile") ? 2 : 0   // 0 Özet · 1 Keşif · 2 Profil (QA: -qaProfile)
     @Published var socialBadge = 0   // okunmamış bildirim sayısı (Profil sekmesinde nokta)
     @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?

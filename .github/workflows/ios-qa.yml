@@ -1,0 +1,32 @@
+name: iOS QA ekran görüntüsü
+on:
+  workflow_dispatch:
+jobs:
+  qa:
+    runs-on: macos-26
+    timeout-minutes: 50
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)" && xcodebuild -version
+      - run: brew install xcodegen && xcodegen generate
+      - name: Simülatör seç ve aç
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b
+      - name: Derle
+        run: |
+          set -o pipefail
+          xcodebuild -project TelemetriGo.xcodeproj -scheme TelemetriGo -configuration Debug -sdk iphonesimulator \
+            -destination "id=$UDID" -derivedDataPath dd -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build | tail -3
+      - name: Çalıştır ve ekran görüntüsü al
+        run: |
+          APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          xcrun simctl install $UDID "$APP"
+          mkdir -p shots
+          xcrun simctl launch $UDID tr.rahimov.telemetrigo -qaProfile -qaLock
+          sleep 4; xcrun simctl io $UDID screenshot shots/1_profil.png
+          sleep 8; xcrun simctl io $UDID screenshot shots/2_kilit.png
+      - uses: actions/upload-artifact@v4
+        with: { name: shots, path: ios/shots }

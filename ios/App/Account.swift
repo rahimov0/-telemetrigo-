@@ -801,6 +801,17 @@ extension AccountStore {
         return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
     }
 
+    /// Eski yüklemelerde eksik kalan km/süre bilgisini tamamlar
+    func setStats(remoteId: String, activityKind: String, km: Double, sec: Int) async -> Bool {
+        guard let tok = await validToken() else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(remoteId)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["activity_kind": activityKind, "distance_km": km, "duration_s": sec])
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
+
     func notifications() async -> [NotifItem] { await call("rest/v1/rpc/notifications", [:], as: [NotifItem].self) ?? [] }
 }
 

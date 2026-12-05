@@ -235,7 +235,7 @@ struct PlayerProfileView: View {
 
     private var topBar: some View {
         HStack {
-            Text(shownName).font(.headline).foregroundStyle(Theme.text).lineLimit(1)
+            Text(sum?.username.map { "@" + $0 } ?? shownName).font(.headline).foregroundStyle(Theme.text).lineLimit(1)
             Spacer()
             if !isMe && sum != nil {
                 Menu {

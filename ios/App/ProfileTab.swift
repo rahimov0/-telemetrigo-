@@ -16,6 +16,7 @@ struct ProfilePost: Codable, Identifiable, Hashable {
     var hidden: Bool = false        // kilitli: yalnızca sen görürsün (kilit sekmesi). Eski gönderiler kilitli başlar.
     var stale: Bool = false         // yayında olan görsel düzenlendi; sunucudaki kopya yenilenmeli
     var capSynced: String? = nil    // sunucudaki açıklama (değişirse güncellenir)
+    var statsSynced: Bool? = nil    // km/süre sunucuya işlendi mi (eski yüklemeler için sonradan tamamlanır)
 
     init(id: String, file: String, date: Date, title: String, type: String, caption: String = "", pinned: Bool = false, activityId: String? = nil) {
         self.id = id; self.file = file; self.date = date; self.title = title; self.type = type
@@ -135,6 +136,10 @@ final class ProfileStore: ObservableObject {
         posts[i].remoteId = id; posts[i].stale = false
         posts[i].capSynced = id == nil ? nil : (caption ?? posts[i].caption)
         save()
+    }
+    func markStatsSynced(_ p: ProfilePost) {
+        guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
+        posts[i].statsSynced = true; save()
     }
     func markCaptionSynced(_ p: ProfilePost, _ caption: String) {
         guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }

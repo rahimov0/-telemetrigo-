@@ -57,23 +57,20 @@ struct TerritoryView: View {
     private var map: some View {
         MapReader { proxy in
             Map(position: $camera, bounds: MapCameraBounds(minimumDistance: 700, maximumDistance: 28_000), interactionModes: [.pan, .zoom]) {
-                if let r = region {
-                    // uydu görüntüsünü koyulaştır: altıgenler parlasın
-                    MapPolygon(coordinates: shade(r)).foregroundStyle(Color.black.opacity(0.52))
-                }
                 ForEach(grid) { h in
-                    MapPolygon(coordinates: h.coords).foregroundStyle(Color.white.opacity(0.015)).stroke(Color.white.opacity(0.13), lineWidth: 0.6)
+                    MapPolygon(coordinates: h.coords).foregroundStyle(Color.black.opacity(0.012)).stroke(Color.black.opacity(0.10), lineWidth: 0.6)
                 }
                 ForEach(owned) { h in
-                    MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.shielded ? 0.30 : 0.18)).stroke(h.color.opacity(0.28), lineWidth: 7)
-                    MapPolyline(coordinates: h.coords + [h.coords[0]]).stroke(h.color, style: StrokeStyle(lineWidth: h.mine ? 2.2 : 1.6, lineCap: .round, lineJoin: .round))
+                    MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.shielded ? 0.42 : 0.28)).stroke(h.color.opacity(0.30), lineWidth: 8)
+                    MapPolyline(coordinates: h.coords + [h.coords[0]]).stroke(h.color, style: StrokeStyle(lineWidth: h.mine ? 2.6 : 2, lineCap: .round, lineJoin: .round))
                 }
                 if let s = selected, let c = shapes[s] ?? shape(s) {
-                    MapPolyline(coordinates: c + [c[0]]).stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                    MapPolyline(coordinates: c + [c[0]]).stroke(Color.black.opacity(0.85), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
                 }
                 UserAnnotation()
             }
-            .mapStyle(.imagery(elevation: .flat))
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
+            .environment(\.colorScheme, .light)   // beyaz, sade harita: altıgenler öne çıksın
             .mapControls { }
             .onMapCameraChange(frequency: .onEnd) { ctx in region = ctx.region; reload() }
             .onTapGesture { p in

@@ -214,10 +214,10 @@ struct RootView: View {
         // `Theme.tabBarSpace` ile verir. Keşif haritası yalnızca açıkken kurulur (gizliyken harita çalışmasın).
         ZStack {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { if model.tab == 1 && model.exploreOn { TerritoryView(account: model.account).environment(\.colorScheme, .dark) } }
+            page(1) { if model.tab == 1 && model.exploreOn { TerritoryView(account: model.account) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge, shown: model.exploreOn ? [0, 1, 2] : [0, 2]).environment(\.colorScheme, model.tab == 1 ? .dark : scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge, shown: model.exploreOn ? [0, 1, 2] : [0, 2]).environment(\.colorScheme, scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())

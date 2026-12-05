@@ -29,6 +29,7 @@ jobs:
           mkdir -p shots
           xcrun simctl privacy $UDID grant location-always tr.rahimov.telemetrigo || true
           xcrun simctl privacy $UDID grant photos tr.rahimov.telemetrigo || true
+          xcrun simctl location $UDID set 40.9905,29.0255 || true   # Kadıköy
           # ad|bayraklar|ilk bekleme|ikinci görüntü (0 = yok)
           while IFS='|' read -r name flags wait2; do
             [ -z "$name" ] && continue
@@ -36,7 +37,10 @@ jobs:
             xcrun simctl launch $UDID tr.rahimov.telemetrigo -AppleLanguages "(tr)" -AppleLocale tr_TR -qaSeed $flags
             sleep 6; xcrun simctl io $UDID screenshot shots/${name}.png
             if [ "$wait2" != "0" ]; then sleep $wait2; xcrun simctl io $UDID screenshot shots/${name}_2.png; fi
+            pgrep -fl "TelemetriGo.app/TelemetriGo" > /dev/null && echo "$name: çalışıyor" || echo "$name: ÇÖKTÜ" | tee -a shots/cokme.txt
           done < ../.github/qa-scenarios.txt
+          cp ~/Library/Logs/DiagnosticReports/TelemetriGo*.ips shots/ 2>/dev/null || true
+          ls shots
       - name: Görüntüleri qa-shots dalına yükle
         run: |
           cd shots && git init -q && git checkout -q -b qa-shots && git add . \

@@ -75,11 +75,23 @@ private enum Keychain {
 
     init() {
         MediaSigner.shared.account = self
+        if QA.has("-qaLogin") {   // QA (yalnızca simülatör denetimi): test hesabına giriş
+            Keychain.delete(); UserDefaults.standard.removeObject(forKey: "profileCache")
+            Task { await qaLogin() }
+            return
+        }
         if let d = Keychain.read(), let s = try? JSONDecoder().decode(AuthSession.self, from: d) {
             session = s; signedIn = true
             if let d = UserDefaults.standard.data(forKey: "profileCache"), let p = try? JSONDecoder().decode(AccountProfile.self, from: d), p.id.lowercased() == s.userId.lowercased() { profile = p }
             Task { await loadProfile() }
         }
+    }
+
+    private func qaLogin() async {
+        var req = URLRequest(url: Backend.url.appendingPathComponent("functions/v1/qa-login")); req.httpMethod = "POST"
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey")
+        guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
+        try? store(d); await loadProfile()
     }
 
     // MARK: Apple ile giriş

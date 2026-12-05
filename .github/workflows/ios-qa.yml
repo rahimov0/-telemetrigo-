@@ -1,6 +1,8 @@
 name: iOS QA ekran görüntüsü
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   qa:
     runs-on: macos-26
@@ -28,5 +30,8 @@ jobs:
           xcrun simctl launch $UDID tr.rahimov.telemetrigo -qaProfile -qaLock
           sleep 4; xcrun simctl io $UDID screenshot shots/1_profil.png
           sleep 8; xcrun simctl io $UDID screenshot shots/2_kilit.png
-      - uses: actions/upload-artifact@v4
-        with: { name: shots, path: ios/shots }
+      - name: Görüntüleri qa-shots dalına yükle
+        run: |
+          cd shots && git init -q && git checkout -q -b qa-shots && git add . \
+            && git -c user.name=qa -c user.email=qa@local commit -qm "qa $GITHUB_RUN_ID" \
+            && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" qa-shots

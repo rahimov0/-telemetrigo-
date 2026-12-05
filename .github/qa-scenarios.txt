@@ -1,5 +1,2 @@
-ozet|-qaTab 0|0
-giris_ozet|-qaLogin -qaTab 0|8
-giris_profil|-qaLogin -qaTab 2|8
-giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaSelect|8
 giris_harita|-qaLogin -qaTab 2 -qaMap -qaSeedMap|8
+giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaSelect|8

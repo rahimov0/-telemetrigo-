@@ -49,6 +49,7 @@ struct TerritoryView: View {
         }
         .task { loc.requestWhenInUseAuthorization(); await refreshWallet(); if !helpSeen && !QA.has("-qaNoHelp") { showHelp = true } }
         .onReceive(NotificationCenter.default.publisher(for: .walletChanged)) { _ in Task { await refreshWallet() } }
+        .task(id: account.profile?.id) { await refreshWallet(); reload() }   // giriş sonradan tamamlanınca sikke ve altıgenler gelsin
         .sheet(isPresented: $showHelp, onDismiss: { helpSeen = true }) { TerritoryHelp().presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showBoard) { TerritoryBoard(account: account).presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }
     }

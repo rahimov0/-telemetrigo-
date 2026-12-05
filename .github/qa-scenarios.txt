@@ -3,5 +3,5 @@ kayit|-qaTab 0 -qaOpen record|0
 manuel|-qaTab 0 -qaOpen manual|0
 profil|-qaTab 2 -qaLock|6
 profil_harita|-qaTab 2 -qaMap -qaSeedMap|0
-kesif|-qaExplore -qaTab 1 -qaTerritory -qaSelect|0
-kesif_bos|-qaExplore -qaTab 1|0
+kesif|-qaExplore -qaTab 1 -qaTerritory -qaSelect -qaNoHelp|0
+kesif_bos|-qaExplore -qaTab 1 -qaNoHelp|0

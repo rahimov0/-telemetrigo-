@@ -47,7 +47,7 @@ struct TerritoryView: View {
             hud.padding(.horizontal, 16).padding(.top, 8)
             VStack { Spacer(); bottom.padding(.horizontal, 16).padding(.bottom, Theme.tabBarSpace + 10) }
         }
-        .task { loc.requestWhenInUseAuthorization(); await refreshWallet(); if !helpSeen { showHelp = true } }
+        .task { loc.requestWhenInUseAuthorization(); await refreshWallet(); if !helpSeen && !QA.has("-qaNoHelp") { showHelp = true } }
         .onReceive(NotificationCenter.default.publisher(for: .walletChanged)) { _ in Task { await refreshWallet() } }
         .sheet(isPresented: $showHelp, onDismiss: { helpSeen = true }) { TerritoryHelp().presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showBoard) { TerritoryBoard(account: account).presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }

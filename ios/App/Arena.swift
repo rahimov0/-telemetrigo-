@@ -18,7 +18,7 @@ struct ArenaSheet: View {
             HStack {
                 Text(L("Alan oyunu")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 Spacer()
-                Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
+                SheetCloseButton { dismiss() }
             }
             statsCard
             if let n = account.syncNote { Text(n).font(.footnote).foregroundStyle(Color.orange).multilineTextAlignment(.center) }

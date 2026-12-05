@@ -266,10 +266,10 @@ struct ProfileTab: View {
     private var signedProfile: Bool { account.signedIn && account.profile != nil }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
-            Text(account.profile?.display_name ?? (store.name.isEmpty ? L("Profil") : store.name))
-                .font(.title2.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1)
-            Spacer()
+        HStack(spacing: 8) {
+            Text(account.profile?.username.map { "@" + $0 } ?? account.profile?.display_name ?? (store.name.isEmpty ? L("Profil") : store.name))
+                .font(.title3.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+            Spacer(minLength: 4)
             if signedProfile {
                 iconButton("bell", label: L("Bildirimler"), badge: notifBadge) { showNotifs = true }
                 iconButton("magnifyingglass", label: L("Kullanıcı ara")) { showSearch = true }
@@ -280,7 +280,7 @@ struct ProfileTab: View {
     private func iconButton(_ name: String, label: String, badge: Int = 0, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-                .frame(width: 42, height: 42).background(Theme.card, in: Circle())
+                .frame(width: 38, height: 38).background(Theme.card, in: Circle())
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text("\(min(badge, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
@@ -314,9 +314,11 @@ struct ProfileTab: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                TextField(L("Adını yaz"), text: $store.name)
-                    .font(.headline).foregroundStyle(Theme.text).submitLabel(.done)
-                if let u = account.profile?.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(Theme.text2) }
+                if let n = account.profile?.display_name { Text(n).font(.headline).foregroundStyle(Theme.text) }
+                else {
+                    TextField(L("Adını yaz"), text: $store.name)
+                        .font(.headline).foregroundStyle(Theme.text).submitLabel(.done)
+                }
                 if let b = account.profile?.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
                 HStack(spacing: 6) {
                     Text("\(shownActs.count) aktivite · \(Fmt.num(totalKm, 0)) \(Units.distUnit)").font(.footnote).foregroundStyle(Theme.text2)

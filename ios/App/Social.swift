@@ -14,7 +14,7 @@ struct PlayerSearchSheet: View {
             HStack {
                 Text(L("Kullanıcı ara")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 Spacer()
-                Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
+                SheetCloseButton { dismiss() }
             }
             TextField(L("Ad yaz (en az 2 harf)"), text: $q).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.text)
@@ -76,7 +76,7 @@ struct FollowListSheet: View {
             HStack {
                 Text(title).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 Spacer()
-                Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
+                SheetCloseButton { dismiss() }
             }
             if kind != "requests" {
                 Picker("", selection: $kind) {

@@ -306,9 +306,34 @@ struct AccountSheet: View {
     @State private var confirmDelete = false
     @State private var pick: PhotosPickerItem?
     @State private var avatar: UIImage?
+    @State private var askDiscard = false
+
+    private var dirty: Bool {
+        guard let p = account.profile else { return false }
+        return name != p.display_name || visibility != p.visibility || bio != (p.bio ?? "") || (!nick.isEmpty && nick != (p.username ?? ""))
+    }
+    private var canSave: Bool {
+        account.signedIn && name.trimmingCharacters(in: .whitespaces).count >= 2 && (account.profile?.accepted_terms_at != nil || terms)
+            && !account.busy && nickState != "taken" && nickState != "invalid"
+    }
+    /// true: kaydedildi (ya da değişiklik yoktu)
+    private func performSave() async -> Bool {
+        nickError = nil
+        guard await account.save(name: name, mapLabel: account.profile?.map_label ?? "anonymous", visibility: visibility, color: account.profile?.color ?? "#2DD4BF", acceptTerms: terms) else { return false }
+        if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
+        if !nick.isEmpty && nick != (account.profile?.username ?? "") {
+            if let err = await account.saveUsername(nick) { nickError = err; return false }
+        }
+        return true
+    }
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            SheetHeader(title: L("Profili düzenle"), close: { if dirty { askDiscard = true } else { dismiss() } }) {
+                if account.signedIn { SheetSaveButton(enabled: dirty && canSave) { Task { if await performSave() { dismiss() } } } }
+                else { Color.clear.frame(width: 36, height: 36) }
+            }
             ScrollView {
                 VStack(spacing: 20) {
                     if !account.signedIn { signInCard } else { form }
@@ -317,15 +342,21 @@ struct AccountSheet: View {
                 .padding(16).padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle(L("Profili düzenle")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Bitti")) { dismiss() } } }
+            .toolbar(.hidden, for: .navigationBar)
             .overlay { if account.busy { ProgressView().controlSize(.large) } }
+            .confirmationDialog(L("Değişiklikler kaydedilsin mi?"), isPresented: $askDiscard, titleVisibility: .visible) {
+                if canSave { Button(L("Kaydet")) { Task { if await performSave() { dismiss() } } } }
+                Button(L("Kaydetme"), role: .destructive) { dismiss() }
+                Button(L("Vazgeç"), role: .cancel) {}
+            }
             .alert(L("Hesap silinsin mi?"), isPresented: $confirmDelete) {
                 Button(L("Sil"), role: .destructive) { Task { if await account.deleteAccount() { dismiss() } } }
                 Button(L("Vazgeç"), role: .cancel) {}
             } message: { Text(L("Bu işlem geri alınamaz.")) }
         }
+        .interactiveDismissDisabled(dirty)
         .onAppear { fill() }
         .onChange(of: account.profile) { _, _ in fill() }
         .onChange(of: pick) { _, item in
@@ -426,20 +457,8 @@ struct AccountSheet: View {
             }
         }
 
-        Button {
-            Task {
-                nickError = nil
-                if await account.save(name: name, mapLabel: account.profile?.map_label ?? "anonymous", visibility: visibility, color: account.profile?.color ?? "#2DD4BF", acceptTerms: terms) {
-                    if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
-                    if !nick.isEmpty && nick != (account.profile?.username ?? "") {
-                        if let err = await account.saveUsername(nick) { nickError = err; return }
-                    }
-                    dismiss()
-                }
-            }
-        } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
-        .buttonStyle(AccButton(height: 50))
-        .disabled(name.trimmingCharacters(in: .whitespaces).count < 2 || (account.profile?.accepted_terms_at == nil && !terms) || account.busy || nickState == "taken" || nickState == "invalid")
+        Button { Task { if await performSave() { dismiss() } } } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
+        .buttonStyle(AccButton(height: 50)).disabled(!canSave)
 
         card {
             Button { account.signOut(); dismiss() } label: {
@@ -465,7 +484,7 @@ struct AccountSheet: View {
     }
 
     private func fill() {
-        guard let p = account.profile else { return }
+        guard let p = account.profile, !dirty else { return }
         name = p.display_name; visibility = p.visibility; bio = p.bio ?? ""
         if nick.isEmpty { nick = p.username ?? "" }
     }
@@ -488,10 +507,20 @@ struct MapSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var mapLabel = "anonymous"
     @State private var color = "#2DD4BF"
+    @State private var askDiscard = false
     private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
+    private var dirty: Bool { guard let p = account.profile else { return false }; return mapLabel != p.map_label || color != p.color }
+    private func performSave() async -> Bool {
+        guard let p = account.profile else { return false }
+        return await account.save(name: p.display_name, mapLabel: mapLabel, visibility: p.visibility, color: color, acceptTerms: false)
+    }
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            SheetHeader(title: L("Harita ayarları"), close: { if dirty { askDiscard = true } else { dismiss() } }) {
+                SheetSaveButton(enabled: dirty && !account.busy) { Task { if await performSave() { dismiss() } } }
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -514,19 +543,18 @@ struct MapSettingsSheet: View {
                             .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         Text(L("Bu ayarlar yalnızca haritayı etkiler. Profilin ve gönderilerin Profil sekmesindeki ayarlara göre görünür.")).font(.footnote).foregroundStyle(Theme.text3).padding(.horizontal, 4)
                     }
-                    Button {
-                        Task {
-                            guard let p = account.profile else { return }
-                            if await account.save(name: p.display_name, mapLabel: mapLabel, visibility: p.visibility, color: color, acceptTerms: false) { dismiss() }
-                        }
-                    } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
-                    .buttonStyle(AccButton(height: 50)).disabled(account.busy)
                 }.padding(16)
             }
+            }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle(L("Harita ayarları")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Bitti")) { dismiss() } } }
+            .toolbar(.hidden, for: .navigationBar)
+            .confirmationDialog(L("Değişiklikler kaydedilsin mi?"), isPresented: $askDiscard, titleVisibility: .visible) {
+                Button(L("Kaydet")) { Task { if await performSave() { dismiss() } } }
+                Button(L("Kaydetme"), role: .destructive) { dismiss() }
+                Button(L("Vazgeç"), role: .cancel) {}
+            }
         }
+        .interactiveDismissDisabled(dirty)
         .onAppear { if let p = account.profile { mapLabel = p.map_label; color = p.color } }
     }
 }

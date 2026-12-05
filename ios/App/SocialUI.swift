@@ -138,7 +138,7 @@ struct NotificationsSheet: View {
             HStack {
                 Text(L("Bildirimler")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 Spacer()
-                Button(L("Kapat")) { dismiss() }.foregroundStyle(Theme.acc)
+                SheetCloseButton { dismiss() }
             }
             ScrollView {
                 LazyVStack(spacing: 8) {
@@ -272,5 +272,43 @@ struct PostStatChips: View {
         Label(text, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.text)
             .lineLimit(1).padding(.horizontal, 10).frame(height: 30)
             .background(Theme.card, in: Capsule())
+    }
+}
+
+
+/// Sayfa başlığındaki kapatma düğmesi: tüm sayfalarda aynı görünür
+struct SheetCloseButton: View {
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
+                .frame(width: 36, height: 36).background(Theme.card, in: Circle())
+        }.buttonStyle(.plain).accessibilityLabel(L("Kapat"))
+    }
+}
+
+/// Başlıktaki kaydet düğmesi: değişiklik yokken soluk, varken vurgulu
+struct SheetSaveButton: View {
+    var enabled: Bool
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(L("Kaydet")).font(.subheadline.weight(.semibold))
+                .foregroundStyle(enabled ? Theme.onAcc : Theme.text3).padding(.horizontal, 16).frame(height: 36)
+                .background(enabled ? Theme.acc : Theme.card, in: Capsule())
+        }.buttonStyle(.plain).disabled(!enabled)
+    }
+}
+
+/// Sayfa üst satırı: solda kapat, ortada başlık, sağda isteğe bağlı kaydet
+struct SheetHeader<T: View>: View {
+    let title: String
+    var close: () -> Void
+    @ViewBuilder var trailing: () -> T
+    var body: some View {
+        ZStack {
+            Text(title).font(.headline).foregroundStyle(Theme.text)
+            HStack { SheetCloseButton(action: close); Spacer(); trailing() }
+        }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
     }
 }

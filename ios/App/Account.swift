@@ -20,6 +20,7 @@ struct AccountProfile: Codable, Equatable {
     var color: String            // #RRGGBB
     var accepted_terms_at: String?
     var bio: String?
+    var username: String?
 }
 
 private struct AuthSession: Codable {
@@ -298,6 +299,9 @@ struct AccountSheet: View {
     @State private var visibility = "closed"
     @State private var color = "#2DD4BF"
     @State private var bio = ""
+    @State private var nick = ""
+    @State private var nickState = ""      // "", ok, taken, invalid, same
+    @State private var nickError: String?
     @State private var terms = false
     @State private var confirmDelete = false
     private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
@@ -318,6 +322,23 @@ struct AccountSheet: View {
                     Section {
                         TextField(L("Görünen ad"), text: $name).textInputAutocapitalization(.words)
                     } header: { Text(L("Profil")) } footer: { Text(L("2–24 karakter. Gerçek adını yazmak zorunda değilsin.")) }
+                    .listRowBackground(Theme.card)
+
+                    Section {
+                        HStack(spacing: 4) {
+                            Text("@").foregroundStyle(Theme.text3)
+                            TextField(L("kullanici_adi"), text: $nick).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .onChange(of: nick) { _, t in
+                                    let f = String(t.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }.prefix(20))
+                                    if f != t { nick = f }
+                                }
+                            if nickState == "ok" { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
+                            else if nickState == "taken" || nickState == "invalid" { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.err) }
+                        }
+                        .task(id: nick) { await checkNick() }
+                    } header: { Text(L("Kullanıcı adı")) } footer: {
+                        Text(nickError ?? (nickState == "taken" ? L("Bu kullanıcı adı alınmış") : nickState == "invalid" ? L("3–20 karakter; harf, rakam, _ ve .") : L("Herkese özeldir; istediğin zaman değiştirebilirsin.")))
+                    }
                     .listRowBackground(Theme.card)
 
                     Section {
@@ -363,6 +384,9 @@ struct AccountSheet: View {
                             Task {
                                 if await account.save(name: name, mapLabel: mapLabel, visibility: visibility, color: color, acceptTerms: terms) {
                                     if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
+                                    if !nick.isEmpty && nick != (account.profile?.username ?? "") {
+                                        if let err = await account.saveUsername(nick) { nickError = err; return }
+                                    }
                                     dismiss()
                                 }
                             }
@@ -393,6 +417,18 @@ struct AccountSheet: View {
     private func fill() {
         guard let p = account.profile else { return }
         name = p.display_name; mapLabel = p.map_label; visibility = p.visibility; color = p.color; bio = p.bio ?? ""
+        if nick.isEmpty { nick = p.username ?? "" }
+    }
+    private func checkNick() async {
+        nickError = nil
+        let t = nick
+        if t.isEmpty || t == (account.profile?.username ?? "") { nickState = ""; return }
+        if t.count < 3 { nickState = "invalid"; return }
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        if Task.isCancelled { return }
+        let ok = await account.usernameAvailable(t)
+        if Task.isCancelled { return }
+        nickState = ok == true ? "ok" : (ok == false ? "taken" : "")
     }
 }
 
@@ -405,12 +441,14 @@ extension Color {
 }
 
 // MARK: - Sosyal: arama, profil, gönderiler, takip yönetimi
-struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let visibility: String }
+struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let visibility: String; let username: String? }
 struct PlayerSummary: Decodable {
     let display_name: String; let color: String; let visibility: String; let map_label: String
     let followers: Int; let following: Int; let posts: Int; let cells: Int; let can_see: Bool; let follow_status: String?
-    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?
+    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?; let username: String?
 }
+/// Bir gönderi: küçük kopya (ızgara) ve tam boy (görüntüleyici) adresleriyle
+struct PostItem: Identifiable { let post: RemotePost; let thumb: URL; let full: URL; var id: String { post.id } }
 struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let map_label: String; let status: String }
 struct RemotePost: Decodable, Identifiable, Hashable {
     let id: String; let media_path: String; let caption: String?; let created_at: String
@@ -454,6 +492,18 @@ extension AccountStore {
     func fetchPosts(of uid: String) async -> [RemotePost] {
         await call("rest/v1/rpc/posts_of", ["uid": uid], as: [RemotePost].self) ?? []
     }
+    /// Küçük kopyanın yolu: `uid/abc.jpg` → `uid/abc_t.jpg`
+    static func thumbPath(_ path: String) -> String { (path as NSString).deletingPathExtension + "_t.jpg" }
+
+    /// Birçok görsel için tek istekle 1 saatlik imzalı adresler
+    func signedURLs(_ paths: [String]) async -> [String: URL] {
+        struct Item: Decodable { let path: String?; let signedURL: String? }
+        guard !paths.isEmpty, let r = await call("storage/v1/object/sign/posts", ["expiresIn": 3600, "paths": paths], as: [Item].self) else { return [:] }
+        var out: [String: URL] = [:]
+        for i in r { if let p = i.path, let s = i.signedURL, let u = URL(string: Backend.url.absoluteString + "/storage/v1" + s) { out[p] = u } }
+        return out
+    }
+
     /// Özel kovadaki görseller için 1 saatlik imzalı adres
     func signedURL(_ path: String) async -> URL? {
         struct R: Decodable { let signedURL: String }
@@ -469,6 +519,13 @@ extension AccountStore {
         up.setValue(Backend.key, forHTTPHeaderField: "apikey"); up.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         up.setValue(mime, forHTTPHeaderField: "Content-Type")
         guard let (_, r) = try? await URLSession.shared.upload(for: up, from: data), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
+        // Izgara için küçük kopya (≈480 px): profil açılınca tam boy görseller inmesin
+        if let th = ProfileStore.thumbnail(file, maxPixel: 480), let td = th.jpegData(compressionQuality: 0.72) {
+            var tu = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/posts/\(Self.thumbPath(path))")); tu.httpMethod = "POST"
+            tu.setValue(Backend.key, forHTTPHeaderField: "apikey"); tu.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+            tu.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            _ = try? await URLSession.shared.upload(for: tu, from: td)
+        }
         struct Row: Decodable { let id: String }
         var ins = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/posts")); ins.httpMethod = "POST"
         ins.setValue(Backend.key, forHTTPHeaderField: "apikey"); ins.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
@@ -492,8 +549,9 @@ extension AccountStore {
         var g = req(c.url!, "DELETE"); g.setValue("return=representation", forHTTPHeaderField: "Prefer")
         guard let (d, _) = try? await URLSession.shared.data(for: g), let rows = try? JSONDecoder().decode([[String: String]].self, from: d),
               let path = rows.first?["media_path"] else { return }
-        var del = req(Backend.url.appendingPathComponent("storage/v1/object/posts/\(path)"), "DELETE")
+        var del = req(Backend.url.appendingPathComponent("storage/v1/object/posts"), "DELETE")
         del.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        del.httpBody = try? JSONSerialization.data(withJSONObject: ["prefixes": [path, Self.thumbPath(path)]])
         _ = try? await URLSession.shared.data(for: del)
     }
     var canPost: Bool { profile?.map_label == "name" }
@@ -595,4 +653,26 @@ extension AccountStore {
     }
 
     func notifications() async -> [NotifItem] { await call("rest/v1/rpc/notifications", [:], as: [NotifItem].self) ?? [] }
+}
+
+
+// MARK: - Kullanıcı adı (benzersiz, küçük harf)
+extension AccountStore {
+    func usernameAvailable(_ u: String) async -> Bool? { await call("rest/v1/rpc/username_available", ["u": u], as: Bool.self) }
+
+    /// nil: kaydedildi; aksi halde kullanıcıya gösterilecek hata
+    func saveUsername(_ u: String) async -> String? {
+        guard let me = userIdValue, let tok = await validToken() else { return L("Bağlantı yok") }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(me)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["username": u.lowercased()])
+        guard let (d, resp) = try? await URLSession.shared.data(for: req) else { return L("Bağlantı yok") }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code < 300 { await loadProfile(); return nil }
+        let body = String(data: d, encoding: .utf8) ?? ""
+        if code == 409 || body.contains("duplicate") { return L("Bu kullanıcı adı alınmış") }
+        if body.contains("reserved") { return L("Bu kullanıcı adı kullanılamaz") }
+        return L("Geçersiz kullanıcı adı: 3–20 karakter; harf, rakam, _ ve .")
+    }
 }

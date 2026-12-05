@@ -304,6 +304,7 @@ struct ProfileTab: View {
             VStack(alignment: .leading, spacing: 4) {
                 TextField(L("Adını yaz"), text: $store.name)
                     .font(.headline).foregroundStyle(Theme.text).submitLabel(.done)
+                if let u = account.profile?.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(Theme.text2) }
                 if let b = account.profile?.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
                 HStack(spacing: 6) {
                     Text("\(shownActs.count) aktivite · \(Fmt.num(totalKm, 0)) \(Units.distUnit)").font(.footnote).foregroundStyle(Theme.text2)

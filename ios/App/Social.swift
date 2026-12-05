@@ -32,7 +32,7 @@ struct PlayerSearchSheet: View {
                                 AvatarView(uid: h.id, name: h.display_name, color: h.color, size: 44)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(h.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                                    Text(h.visibility == "open" ? L("Açık profil") : L("Kapalı profil")).font(.caption).foregroundStyle(Theme.text2)
+                                    Text((h.username.map { "@" + $0 + " · " } ?? "") + (h.visibility == "open" ? L("Açık profil") : L("Kapalı profil"))).font(.caption).foregroundStyle(Theme.text2)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
@@ -106,7 +106,7 @@ struct PlayerProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var sum: PlayerSummary?
     @State private var status: String?
-    @State private var items: [(RemotePost, URL)] = []
+    @State private var items: [PostItem] = []
     @State private var loaded = false
     @State private var viewer: ViewerStart?
     @State private var confirmUnfollow = false
@@ -202,6 +202,7 @@ struct PlayerProfileView: View {
                     Text(shownName).font(.headline).foregroundStyle(Theme.text)
                     Image(systemName: s.visibility == "open" ? "globe" : "lock.fill").font(.caption2).foregroundStyle(Theme.text3)
                 }
+                if let u = s.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(Theme.text2) }
                 if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text) }
                 Label(LF("%d alan", s.cells), systemImage: "hexagon.fill").font(.footnote).foregroundStyle(Theme.text2)
             }
@@ -227,11 +228,11 @@ struct PlayerProfileView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { i, it in
                 Button { viewer = ViewerStart(index: i) } label: {
                     Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
-                        .overlay(AsyncImage(url: it.1) { ph in
+                        .overlay(AsyncImage(url: it.thumb) { ph in
                             if let img = ph.image { img.resizable().scaledToFill() } else { Theme.card }
                         })
                         .overlay(alignment: .bottomLeading) {
-                            if let d = it.0.distance_km, d > 0 {
+                            if let d = it.post.distance_km, d > 0 {
                                 Text(Fmt.num(d / (Units.distDiv / 1000), 1) + " " + Units.distUnit).font(.caption2.weight(.bold)).foregroundStyle(.white)
                                     .padding(.horizontal, 7).frame(height: 20).background(.black.opacity(0.55), in: Capsule()).padding(6)
                             }
@@ -259,9 +260,13 @@ struct PlayerProfileView: View {
     private func loadPosts() async {
         guard sum?.can_see == true else { items = []; return }
         let posts = await account.fetchPosts(of: uid)
-        var out: [(RemotePost, URL)] = []
-        for p in posts { if let u = await account.signedURL(p.media_path) { out.append((p, u)) } }
-        items = out
+        var paths: [String] = []
+        for p in posts { paths.append(p.media_path); paths.append(AccountStore.thumbPath(p.media_path)) }
+        let urls = await account.signedURLs(paths)
+        items = posts.compactMap { p in
+            guard let full = urls[p.media_path] else { return nil }
+            return PostItem(post: p, thumb: urls[AccountStore.thumbPath(p.media_path)] ?? full, full: full)
+        }
     }
 }
 

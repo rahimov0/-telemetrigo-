@@ -76,13 +76,13 @@ struct PostViewer: View {
     let ownerId: String
     let ownerName: String
     let ownerColor: String
-    let items: [(RemotePost, URL)]
+    let items: [PostItem]
     @State private var index: Int
     @State private var likes: [String: Int] = [:]
     @State private var liked: [String: Bool] = [:]
     @Environment(\.dismiss) private var dismiss
 
-    init(account: AccountStore, ownerId: String, ownerName: String, ownerColor: String, items: [(RemotePost, URL)], start: Int) {
+    init(account: AccountStore, ownerId: String, ownerName: String, ownerColor: String, items: [PostItem], start: Int) {
         self.account = account; self.ownerId = ownerId; self.ownerName = ownerName; self.ownerColor = ownerColor
         self.items = items; _index = State(initialValue: start)
     }
@@ -99,7 +99,7 @@ struct PostViewer: View {
                 }.accessibilityLabel(L("Kapat"))
             }.padding(.horizontal, 16).padding(.vertical, 10)
             TabView(selection: $index) {
-                ForEach(Array(items.enumerated()), id: \.offset) { i, it in page(it.0, it.1).tag(i) }
+                ForEach(Array(items.enumerated()), id: \.offset) { i, it in page(it.post, it.full).tag(i) }
             }.tabViewStyle(.page(indexDisplayMode: .never))
         }
         .background(Theme.bg.ignoresSafeArea())

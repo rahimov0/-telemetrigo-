@@ -114,6 +114,9 @@ struct TerritoryView: View {
             guard !Task.isCancelled, let list else { return }
             cells = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             rebuildOwned()
+            if QA.has("-qaSelect"), selected == nil, let c = Season.cell(r.center) {   // QA: komşu bir boş altıgeni seç
+                selected = HexGrid.disk(c, radius: 3).first { cells[$0] == nil && HexGrid.neighbors($0).contains { cells[$0]?.mine == true } }
+            }
         }
     }
     private func rebuildOwned() {

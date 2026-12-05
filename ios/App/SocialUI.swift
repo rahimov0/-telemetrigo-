@@ -103,6 +103,9 @@ struct ProfileHero<Stats: View, CoverMenu: View, AvatarMenu: View>: View {
     @ViewBuilder var avatarMenu: () -> AvatarMenu
     @State private var coverURL: URL?
     private let avatarSize: CGFloat = 84
+    /// Kenardan kenara kapak: durum çubuğunun altına kadar uzanır (inset = üst güvenli alan)
+    private var bleedInset: CGFloat? = nil
+    func fullBleed(_ inset: CGFloat) -> ProfileHero { var c = self; c.bleedInset = inset; return c }
 
     init(cover: UIImage? = nil, coverUID: String? = nil, avatar: UIImage? = nil, avatarUID: String? = nil, name: String, color: String,
          onAvatarTap: @escaping () -> Void, @ViewBuilder stats: @escaping () -> Stats,
@@ -132,17 +135,22 @@ struct ProfileHero<Stats: View, CoverMenu: View, AvatarMenu: View>: View {
     }
 
     private var coverView: some View {
-        Color.clear.aspectRatio(2.5, contentMode: .fit)
+        let bleed = bleedInset
+        let shape = UnevenRoundedRectangle(topLeadingRadius: bleed == nil ? 20 : 0, bottomLeadingRadius: bleed == nil ? 20 : 30, bottomTrailingRadius: bleed == nil ? 20 : 30, topTrailingRadius: bleed == nil ? 20 : 0, style: .continuous)
+        return Color.clear.aspectRatio(bleed == nil ? 2.5 : 1.55, contentMode: .fit)
             .overlay {
                 ZStack {
                     LinearGradient(colors: [Color(hex: color).opacity(0.30), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing)
                     if let cover { Image(uiImage: cover).resizable().scaledToFill() }
                     else if let coverURL { AsyncImage(url: coverURL) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
+                    if bleed != nil {
+                        LinearGradient(colors: [Color.black.opacity(0.55), .clear, .clear, Color.black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                    }
                 }
             }
-            .overlay(alignment: .topTrailing) { coverMenu().padding(10) }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
+            .overlay(alignment: .bottomTrailing) { coverMenu().padding(10) }
+            .clipShape(shape)
+            .overlay(shape.stroke(Color.white.opacity(bleed == nil ? 0.06 : 0), lineWidth: 1))
             .task(id: coverUID) { if let u = coverUID { coverURL = await MediaSigner.shared.url(uid: u, kind: "c") } else { coverURL = nil } }
     }
 }

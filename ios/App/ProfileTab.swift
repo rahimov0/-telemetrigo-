@@ -231,19 +231,24 @@ struct ProfileTab: View {
     private var totalKm: Double { shownActs.reduce(0) { $0 + $1.distance } / Units.distDiv }
     private let cols = [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)]
 
+    private var topInset: CGFloat {
+        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top) ?? 54
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                topBar
                 header
-                actions
-                
-                if mixed { PillTabs(selection: $filter, options: [("all", L("Hepsi")), ("sport", L("Spor")), ("drive", L("Sürüş"))]) }
-                galleryTabs
-                gallery
+                VStack(spacing: 18) {
+                    actions
+                    if mixed { PillTabs(selection: $filter, options: [("all", L("Hepsi")), ("sport", L("Spor")), ("drive", L("Sürüş"))]) }
+                    galleryTabs
+                    gallery
+                }.padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 24 + Theme.tabBarSpace)
+            .padding(.bottom, 24 + Theme.tabBarSpace)
         }
+        .ignoresSafeArea(edges: .top)
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $open) { p in
             PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
@@ -310,7 +315,7 @@ struct ProfileTab: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             Text(account.profile?.username.map { "@" + $0 } ?? account.profile?.display_name ?? (store.name.isEmpty ? L("Profil") : store.name))
-                .font(.title3.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                .font(.title3.weight(.bold)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 6, y: 1).lineLimit(1).minimumScaleFactor(0.6)
             Spacer(minLength: 4)
             if signedProfile {
                 iconButton("bell", label: L("Bildirimler"), badge: notifBadge) { showNotifs = true }
@@ -321,21 +326,24 @@ struct ProfileTab: View {
     }
     private func iconButton(_ name: String, label: String, badge: Int = 0, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-                .frame(width: 38, height: 38).background(Theme.card, in: Circle())
+            Image(systemName: name).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(Color.black.opacity(0.28), in: Circle())
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
-                        Text("\(min(badge, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule()).offset(x: 4, y: -4)
+                        Circle().fill(Color.orange).frame(width: 9, height: 9).overlay(Circle().stroke(Color.black.opacity(0.4), lineWidth: 1)).offset(x: -1, y: 1)
                     }
                 }
-        }.accessibilityLabel(label)
+        }.buttonStyle(.plain).accessibilityLabel(label)
     }
 
     private var displayName: String { account.profile?.display_name ?? (store.name.isEmpty ? L("Profil") : store.name) }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
+            ZStack(alignment: .top) {
             ProfileHero(cover: store.cover, coverUID: coverRemoved ? nil : account.userIdValue, avatar: store.avatar, avatarUID: avatarRemoved ? nil : account.userIdValue, name: displayName, color: account.profile?.color ?? "#6B7280",
                         onAvatarTap: { showAvatar = true },
                         stats: {
@@ -348,6 +356,9 @@ struct ProfileTab: View {
                             }
                         },
                         coverMenu: { photoMenu(cover: true) }, avatarMenu: { photoMenu(cover: false) })
+                .fullBleed(topInset)
+                topBar.padding(.horizontal, 16).padding(.top, topInset + 6)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 if account.profile != nil { Text(displayName).font(.title3.weight(.bold)).foregroundStyle(Theme.text) }
                 else {
@@ -363,7 +374,7 @@ struct ProfileTab: View {
                     Label(p.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: p.visibility == "open" ? "globe" : "lock.fill")
                         .font(.footnote).foregroundStyle(Theme.text3).padding(.top, 2)
                 }
-            }.padding(.horizontal, 4)
+            }.padding(.horizontal, 20)
         }
     }
     private var statDivider: some View { Rectangle().fill(Theme.text3.opacity(0.25)).frame(width: 1, height: 22) }

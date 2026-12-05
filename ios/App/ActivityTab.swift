@@ -288,6 +288,20 @@ struct ActivityTab: View {
             Button(L("Tamam")) {}
         } message: { Text(act.lastNote ?? "") }
         .onChange(of: act.autoEnded) { _, _ in showRecord = false }
+        .task {
+            // QA: örnek aktiviteler ve istenen ekranı açma (yalnızca simülatör denetiminde)
+            if QA.has("-qaSeed") && act.activities.isEmpty {
+                let now = Date()
+                _ = act.saveManual(type: .kosu, start: now.addingTimeInterval(-3 * 3600), duration: 1820, distance: 5200, kcal: 340)
+                _ = act.saveManual(type: .yuruyus, start: now.addingTimeInterval(-26 * 3600), duration: 2700, distance: 3400, kcal: nil)
+                _ = act.saveManual(type: .bisiklet, start: now.addingTimeInterval(-50 * 3600), duration: 3600, distance: 18500, kcal: 420)
+            }
+            switch QA.value("-qaOpen") {
+            case "record": try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
+            case "manual": try? await Task.sleep(nanoseconds: 800_000_000); showManual = true
+            default: break
+            }
+        }
         .onChange(of: model.closeRecordFlow) { _, _ in showRecord = false }
         .onAppear { health.refresh(); health.loadWeek(containing: selDay, force: true); loadDaySteps(); if act.state != .idle { showRecord = true } }
         .onChange(of: selDay) { _, d in

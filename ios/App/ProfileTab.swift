@@ -271,7 +271,7 @@ struct ProfileTab: View {
         .task(id: account.profile?.id) { await reloadSocial() }
         .task {
             // QA: simülatörde durum değişiminin ekrana yansıdığını görmek için kilit sekmesine kendiliğinden geç
-            guard ProcessInfo.processInfo.arguments.contains("-qaLock") else { return }
+            guard QA.has("-qaLock") else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000); lockTab = true
         }
         .onChange(of: model.tab) { _, t in if t == 2 { Task { await reloadSocial() } } }

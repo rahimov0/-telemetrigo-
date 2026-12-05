@@ -27,12 +27,16 @@ jobs:
           APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
           xcrun simctl install $UDID "$APP"
           mkdir -p shots
-          for v in base; do
-            n=$(echo "$v" | tr -d ' -'); xcrun simctl terminate $UDID tr.rahimov.telemetrigo || true
-            xcrun simctl launch $UDID tr.rahimov.telemetrigo -qaProfile -qaLock $v
-            sleep 3; xcrun simctl io $UDID screenshot shots/${n}_1.png
-            sleep 9; xcrun simctl io $UDID screenshot shots/${n}_2.png
-          done
+          xcrun simctl privacy $UDID grant location-always tr.rahimov.telemetrigo || true
+          xcrun simctl privacy $UDID grant photos tr.rahimov.telemetrigo || true
+          # ad|bayraklar|ilk bekleme|ikinci görüntü (0 = yok)
+          while IFS='|' read -r name flags wait2; do
+            [ -z "$name" ] && continue
+            xcrun simctl terminate $UDID tr.rahimov.telemetrigo || true
+            xcrun simctl launch $UDID tr.rahimov.telemetrigo -AppleLanguages "(tr)" -AppleLocale tr_TR -qaSeed $flags
+            sleep 6; xcrun simctl io $UDID screenshot shots/${name}.png
+            if [ "$wait2" != "0" ]; then sleep $wait2; xcrun simctl io $UDID screenshot shots/${name}_2.png; fi
+          done < ../.github/qa-scenarios.txt
       - name: Görüntüleri qa-shots dalına yükle
         run: |
           cd shots && git init -q && git checkout -q -b qa-shots && git add . \

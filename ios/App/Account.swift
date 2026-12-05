@@ -51,7 +51,17 @@ private enum Keychain {
 }
 
 @MainActor final class AccountStore: ObservableObject {
-    @Published private(set) var profile: AccountProfile? { didSet { UserDefaults.standard.set(canShare, forKey: "canShare") } }
+    @Published private(set) var profile: AccountProfile? {
+        didSet {
+            UserDefaults.standard.set(canShare, forKey: "canShare")
+            // Son bilinen profil cihazda saklanır: açılışta ağ gecikse de profil boş/"tamamla" görünmez
+            if let p = profile, let d = try? JSONEncoder().encode(p) { UserDefaults.standard.set(d, forKey: "profileCache") }
+            else if profile == nil && session == nil { UserDefaults.standard.removeObject(forKey: "profileCache") }
+        }
+    }
+    /// Sunucu yanıt verdi ve gerçekten profil yok (yalnızca o zaman "Profilini tamamla" gösterilir)
+    @Published private(set) var profileMissing = false
+    private var refreshTask: Task<String?, Never>?
     @Published private(set) var signedIn = false
     @Published var syncNote: String?
     @Published var busy = false
@@ -67,6 +77,7 @@ private enum Keychain {
         MediaSigner.shared.account = self
         if let d = Keychain.read(), let s = try? JSONDecoder().decode(AuthSession.self, from: d) {
             session = s; signedIn = true
+            if let d = UserDefaults.standard.data(forKey: "profileCache"), let p = try? JSONDecoder().decode(AccountProfile.self, from: d), p.id.lowercased() == s.userId.lowercased() { profile = p }
             Task { await loadProfile() }
         }
     }
@@ -111,15 +122,22 @@ private enum Keychain {
     private func validToken() async -> String? {
         guard let s = session else { return nil }
         if s.expiresAt > Date() { return s.accessToken }
-        do {
-            let r = try await authRequest("token?grant_type=refresh_token", ["refresh_token": s.refreshToken])
-            try store(r)
-            return session?.accessToken
-        } catch {
-            // Yenileme reddedildiyse oturum geçersiz: çıkış yap. Ağ hatasında oturum korunur.
-            if (error as? URLError) == nil { clear() }
-            return nil
+        // Aynı anda birden çok istek süresi dolmuş anahtarı yenilemeye kalkmasın: tek yenileme, herkes onu bekler
+        if let t = refreshTask { return await t.value }
+        let t = Task { @MainActor () -> String? in
+            defer { refreshTask = nil }
+            do {
+                let r = try await authRequest("token?grant_type=refresh_token", ["refresh_token": s.refreshToken])
+                try store(r)
+                return session?.accessToken
+            } catch {
+                // Yenileme reddedildiyse oturum geçersiz: çıkış yap. Ağ hatasında oturum korunur.
+                if (error as? URLError) == nil { clear() }
+                return nil
+            }
         }
+        refreshTask = t
+        return await t.value
     }
     /// Herkese açık aktivitelerin hücre kümesini sunucuyla eşitler (sunucu fazlalıkları siler). Boş küme tüm paylaşımı geri alır.
     func syncShared(_ acts: [(id: String, cells: [[Any]])], force: Bool = false) async {
@@ -200,15 +218,24 @@ private enum Keychain {
     }
 
     func signOut() { clear() }
-    private func clear() { session = nil; signedIn = false; profile = nil; lastSig = 0; Keychain.delete() }
+    private func clear() { session = nil; signedIn = false; profile = nil; profileMissing = false; UserDefaults.standard.removeObject(forKey: "profileCache"); lastSig = 0; Keychain.delete() }
 
     // MARK: Profil
     func loadProfile() async {
-        guard let s = session, let tok = await validToken() else { return }
-        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(s.userId)"), URLQueryItem(name: "select", value: "*")]
-        var req = URLRequest(url: c.url!); apply(&req, tok)
-        if let (d, _) = try? await URLSession.shared.data(for: req), let arr = try? JSONDecoder().decode([AccountProfile].self, from: d) { profile = arr.first }
+        for attempt in 0..<4 {
+            guard let s = session else { return }
+            if let tok = await validToken() {
+                var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/profiles"), resolvingAgainstBaseURL: false)!
+                c.queryItems = [URLQueryItem(name: "id", value: "eq.\(s.userId)"), URLQueryItem(name: "select", value: "*")]
+                var req = URLRequest(url: c.url!); apply(&req, tok)
+                if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300,
+                   let arr = try? JSONDecoder().decode([AccountProfile].self, from: d) {
+                    profile = arr.first; profileMissing = arr.isEmpty; return
+                }
+            }
+            if session == nil { return }
+            try? await Task.sleep(nanoseconds: UInt64(1 + attempt * 2) * 1_000_000_000)   // ağ hazır değilse kısa aralıklarla yeniden dene
+        }
     }
     func save(name: String, mapLabel: String, visibility: String, color: String, acceptTerms: Bool) async -> Bool {
         guard let s = session, let tok = await validToken() else { return false }
@@ -222,7 +249,7 @@ private enum Keychain {
               let arr = try? JSONDecoder().decode([AccountProfile].self, from: d), let p = arr.first else {
             error = L("Profil kaydedilemedi. Ad 2–24 karakter olmalı."); return false
         }
-        profile = p; return true
+        profile = p; profileMissing = false; return true
     }
     func deleteAccount() async -> Bool {
         guard let tok = await validToken() else { return false }
@@ -302,6 +329,7 @@ struct AccountSheet: View {
     @State private var pick: PhotosPickerItem?
     @State private var avatar: UIImage?
     @State private var askDiscard = false
+    @State private var filled = false
 
     private var dirty: Bool {
         guard let p = account.profile else { return false }
@@ -452,8 +480,11 @@ struct AccountSheet: View {
             }
         }
 
-        Button { Task { if await performSave() { dismiss() } } } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
-        .buttonStyle(AccButton(height: 50)).disabled(!canSave)
+        // İlk kurulumda (henüz profil yok) büyük düğme; sonraki düzenlemelerde yalnızca üstteki "Kaydet"
+        if account.profile == nil {
+            Button { Task { if await performSave() { dismiss() } } } label: { Text(L("Kaydet")).frame(maxWidth: .infinity) }
+            .buttonStyle(AccButton(height: 50)).disabled(!canSave)
+        }
 
         card {
             Button { account.signOut(); dismiss() } label: {
@@ -479,9 +510,10 @@ struct AccountSheet: View {
     }
 
     private func fill() {
-        guard let p = account.profile, !dirty else { return }
-        name = p.display_name; visibility = p.visibility; bio = p.bio ?? ""
-        if nick.isEmpty { nick = p.username ?? "" }
+        // Yalnızca ilk kez (ya da profil sonradan geldiğinde) doldur; kullanıcı yazmaya başladıysa üzerine yazma
+        guard let p = account.profile, !filled else { return }
+        name = p.display_name; visibility = p.visibility; bio = p.bio ?? ""; nick = p.username ?? ""
+        filled = true
     }
     private func checkNick() async {
         nickError = nil

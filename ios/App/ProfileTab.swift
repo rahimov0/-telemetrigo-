@@ -249,6 +249,7 @@ struct ProfileTab: View {
             .padding(.bottom, 24 + Theme.tabBarSpace)
         }
         .ignoresSafeArea(edges: .top)
+        .refreshable { await account.loadProfile(); await reloadSocial() }
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $open) { p in
             PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
@@ -264,6 +265,7 @@ struct ProfileTab: View {
             }
         }
         .task(id: account.profile?.id) { await reloadSocial() }
+        .onChange(of: model.tab) { _, t in if t == 2 { Task { await reloadSocial() } } }
         .fullScreenCover(isPresented: $showAvatar) {
             AvatarViewer(uid: avatarRemoved ? nil : account.userIdValue, local: store.avatar, name: account.profile?.display_name ?? store.name, color: account.profile?.color ?? "#3A3A3C", pick: $pick)
                 .modifier(AppearanceScheme())
@@ -303,6 +305,7 @@ struct ProfileTab: View {
     }
 
     private func reloadSocial() async {
+        if account.signedIn && account.profile == nil { await account.loadProfile() }
         guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; notifBadge = 0; return }
         sum = await account.summary(me)
         pending = await account.followList("requests").count
@@ -405,7 +408,7 @@ struct ProfileTab: View {
         if !account.signedIn {
             Button { showAccount = true } label: { Label(L("Apple ile giriş yap"), systemImage: "apple.logo").frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
             Text(L("Takip, ortak harita ve herkese açık gönderiler için hesap aç.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
-        } else if account.profile == nil {
+        } else if account.profile == nil && account.profileMissing {
             Button { showAccount = true } label: { Text(L("Profilini tamamla")).frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
         }
     }

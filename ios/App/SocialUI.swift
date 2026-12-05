@@ -54,6 +54,19 @@ struct AvatarView: View {
     }
 }
 
+/// Liste satırları için küçük kapsül düğme
+struct PillButton: ButtonStyle {
+    var filled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(.semibold)).lineLimit(1)
+            .foregroundStyle(filled ? Theme.bg : Theme.text)
+            .padding(.horizontal, 13).frame(height: 30)
+            .background(filled ? Theme.accent : Theme.card2, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// Sade, kapsül biçimli sekme seçici
 struct PillTabs<V: Hashable>: View {
     @Binding var selection: V
@@ -305,22 +318,23 @@ struct NotificationsSheet: View {
                         Text(timeAgo(n.date)).font(.caption).foregroundStyle(Theme.text3)
                     }
                     Spacer(minLength: 0)
-                }
-            }.buttonStyle(.plain)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).layoutPriority(1)
             if n.kind == "follow_request" {
-                Button(L("Kabul")) { Task { if await account.respond(to: n.actor, accept: true) { handled.insert(n.id) } } }
-                    .buttonStyle(AccButton(height: 34))
-                    .frame(width: 74)
-                Button { Task { if await account.respond(to: n.actor, accept: false) { handled.insert(n.id) } } } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)) }
-                    .buttonStyle(GhostButton(height: 34)).frame(width: 40).accessibilityLabel(L("Sil"))
+                HStack(spacing: 6) {
+                    Button(L("Kabul")) { Task { if await account.respond(to: n.actor, accept: true) { handled.insert(n.id) } } }
+                        .buttonStyle(PillButton(filled: true))
+                    Button { Task { if await account.respond(to: n.actor, accept: false) { handled.insert(n.id) } } } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)) }
+                        .buttonStyle(PillButton(filled: false)).accessibilityLabel(L("Sil"))
+                }.fixedSize()
             } else if n.kind == "new_follower" && n.follow_status == nil && !followedBack.contains(n.actor) {
                 Button(L("Takip et")) { Task { if await account.follow(n.actor) { followedBack.insert(n.actor) } } }
-                    .buttonStyle(AccButton(height: 34)).frame(width: 92)
+                    .buttonStyle(PillButton(filled: true)).fixedSize()
             } else if fresh {
                 Circle().fill(Theme.acc).frame(width: 9, height: 9)
             }
         }
-        .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.vertical, 10).padding(.horizontal, 12).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

@@ -102,31 +102,37 @@ struct FollowListSheet: View {
         HStack(spacing: 12) {
             Button { open = e } label: {
                 HStack(spacing: 12) {
-                    AvatarView(uid: e.map_label == "name" ? e.id : nil, name: e.display_name, color: e.color, size: 46)
-                    VStack(alignment: .leading, spacing: 2) {
+                    AvatarView(uid: e.map_label == "name" ? e.id : nil, name: e.display_name, color: e.color, size: 44)
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(e.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                        if let u = e.username, !u.isEmpty { Text("@" + u).font(.caption).foregroundStyle(Theme.text2).lineLimit(1) }
+                        if let u = e.username, !u.isEmpty { Text("@" + u).font(.footnote).foregroundStyle(Theme.text2).lineLimit(1) }
                     }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 0)
                 }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }.buttonStyle(.plain).layoutPriority(1)
+            trailing(e)
+        }
+        .padding(.vertical, 8).padding(.horizontal, 12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder private func trailing(_ e: FollowEntry) -> some View {
+        HStack(spacing: 6) {
             if kind == "requests" {
                 Button(L("Kabul")) { Task { if await account.respond(to: e.id, accept: true) { items.removeAll { $0.id == e.id } } } }
-                    .buttonStyle(AccButton(height: 34))
+                    .buttonStyle(PillButton(filled: true))
                 Button(L("Sil")) { Task { if await account.respond(to: e.id, accept: false) { items.removeAll { $0.id == e.id } } } }
-                    .buttonStyle(GhostButton(height: 34))
-            } else if kind == "followers" {
-                if e.mine == nil {
-                    Button(L("Sen de takip et")) { Task { await followBack(e) } }.buttonStyle(AccButton(height: 34)).disabled(busyId == e.id)
-                } else {
-                    Button(e.mine == "pending" ? L("İstek gönderildi") : L("Takiptesin")) { act = .unfollow(e) }.buttonStyle(GhostButton(height: 34))
-                }
-                moreMenu(e, remove: true)
+                    .buttonStyle(PillButton(filled: false))
             } else {
-                Button(e.status == "pending" ? L("İstek gönderildi") : L("Takiptesin")) { act = .unfollow(e) }.buttonStyle(GhostButton(height: 34))
-                moreMenu(e, remove: false)
+                let state = kind == "followers" ? e.mine : e.status
+                if kind == "followers" && state == nil {
+                    Button(L("Takip et")) { Task { await followBack(e) } }.buttonStyle(PillButton(filled: true)).disabled(busyId == e.id)
+                } else {
+                    Button(state == "pending" ? L("İstek gönderildi") : L("Takiptesin")) { act = .unfollow(e) }.buttonStyle(PillButton(filled: false))
+                }
+                moreMenu(e, remove: kind == "followers")
             }
-        }.padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }.fixedSize()
     }
 
     private func moreMenu(_ e: FollowEntry, remove: Bool) -> some View {
@@ -134,7 +140,7 @@ struct FollowListSheet: View {
             if remove { Button(role: .destructive) { act = .remove(e) } label: { Label(L("Takipçiyi çıkar"), systemImage: "person.fill.xmark") } }
             Button(role: .destructive) { act = .block(e) } label: { Label(L("Engelle"), systemImage: "nosign") }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text2).frame(width: 30, height: 34).contentShape(Rectangle())
+            Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text2).frame(width: 28, height: 32).contentShape(Rectangle())
         }.accessibilityLabel(L("Diğer"))
     }
 

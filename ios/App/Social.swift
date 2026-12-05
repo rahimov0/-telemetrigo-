@@ -185,7 +185,7 @@ struct PlayerProfileView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 topBar
                 if let s = sum {
                     header(s)
@@ -256,7 +256,7 @@ struct PlayerProfileView: View {
     private func header(_ s: PlayerSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 18) {
-                AvatarView(uid: s.map_label == "name" ? uid : nil, name: shownName, color: s.color, size: 88)
+                AvatarView(uid: s.map_label == "name" ? uid : nil, name: shownName, color: s.color, size: 72)
                     .overlay(Circle().stroke(Color(hex: s.color), lineWidth: 3).padding(-4))
                 HStack(spacing: 0) {
                     stat(s.posts, L("gönderi")); stat(s.followers, L("takipçi")); stat(s.following, L("takip"))
@@ -309,7 +309,7 @@ struct PlayerProfileView: View {
     }
 
     private func stat(_ n: Int, _ l: String) -> some View {
-        VStack(spacing: 2) { Text("\(n)").font(.title3.weight(.bold)).foregroundStyle(Theme.text); Text(l).font(.footnote).foregroundStyle(Theme.text2) }.frame(maxWidth: .infinity)
+        VStack(spacing: 1) { Text("\(n)").font(.headline.weight(.bold)).foregroundStyle(Theme.text); Text(l).font(.caption).foregroundStyle(Theme.text2) }.frame(maxWidth: .infinity)
     }
 
     private func reload() async {
@@ -339,8 +339,8 @@ struct PlayerProfileView: View {
 struct FollowStyle: ButtonStyle {
     var filled: Bool
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline)
-            .foregroundStyle(filled ? Theme.onAcc : Theme.text).frame(maxWidth: .infinity, minHeight: 46)
-            .background((filled ? Theme.acc : Theme.card2).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        configuration.label.font(.subheadline.weight(.semibold))
+            .foregroundStyle(filled ? Theme.onAcc : Theme.text).frame(maxWidth: .infinity, minHeight: 36)
+            .background((filled ? Theme.acc : Theme.card2).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

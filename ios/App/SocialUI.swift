@@ -40,31 +40,26 @@ struct SharedStatsCard: View {
     let s: PlayerSummary
     private var div: Double { Units.distDiv / 1000 }
     private func dist(_ km: Double) -> String { Fmt.num(km / div, km / div < 100 ? 1 : 0) + " " + Units.distUnit }
+    /// Tek satırlık, sade özet: sayı üstte, küçük etiket altta, aralarda ince ayraç
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label(L("Paylaşılan veriler"), systemImage: "chart.bar.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                tile("figure.walk", dist(s.total_km), L("Toplam mesafe"))
-                tile("flag.checkered", dist(s.longest_km), L("En uzun"))
-                tile("clock.fill", Fmt.dur(Double(s.total_s)), L("Toplam süre"))
-                tile("bolt.fill", s.best_pace.map { paceText($0) } ?? "—", L("En iyi tempo"))
-            }
-            Text(L("Yalnızca profilde paylaşılan gönderilerden hesaplanır.")).font(.caption).foregroundStyle(Theme.text3)
+        HStack(spacing: 0) {
+            col(dist(s.total_km), L("Toplam mesafe"))
+            divider
+            col(dist(s.longest_km), L("En uzun"))
+            divider
+            col(Fmt.dur(Double(s.total_s)), L("Toplam süre"))
+            divider
+            col(s.best_pace.map { paceText($0) } ?? "—", L("En iyi tempo"))
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 10).padding(.horizontal, 4).frame(maxWidth: .infinity)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
-    private func tile(_ icon: String, _ value: String, _ label: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.acc)
-                .frame(width: 32, height: 32).background(Theme.acc.opacity(0.15), in: Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
-                Text(label).font(.caption2).foregroundStyle(Theme.text2).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(10).background(Theme.card2.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    private var divider: some View { Rectangle().fill(Theme.text3.opacity(0.3)).frame(width: 1, height: 26) }
+    private func col(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.65)
+            Text(label).font(.system(size: 10)).foregroundStyle(Theme.text2).lineLimit(1).minimumScaleFactor(0.7)
+        }.frame(maxWidth: .infinity)
     }
 }
 

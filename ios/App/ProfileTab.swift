@@ -294,7 +294,7 @@ struct ProfileTab: View {
                             if let a = store.avatar { Image(uiImage: a).resizable().scaledToFill() }
                             else { Image(systemName: "person.fill").font(.system(size: 34)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card) }
                         }
-                        .frame(width: 88, height: 88).clipShape(Circle())
+                        .frame(width: 72, height: 72).clipShape(Circle())
                         .overlay(Circle().stroke(Color(hex: account.profile?.color ?? "#3A3A3C"), lineWidth: 3).padding(-4))
                         Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAcc)
                             .frame(width: 26, height: 26).background(Theme.acc, in: Circle()).overlay(Circle().stroke(Theme.bg, lineWidth: 3))
@@ -325,8 +325,8 @@ struct ProfileTab: View {
     private func statColumn(_ v: String, _ l: String, _ tap: (() -> Void)?) -> some View {
         Button { tap?() } label: {
             VStack(spacing: 2) {
-                Text(v).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
-                Text(l).font(.footnote).foregroundStyle(Theme.text2)
+                Text(v).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
+                Text(l).font(.caption).foregroundStyle(Theme.text2)
             }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain).disabled(tap == nil)
     }

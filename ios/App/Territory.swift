@@ -298,7 +298,7 @@ private struct TerritoryHelp: View {
 
 private struct TerritoryBoard: View {
     @ObservedObject var account: AccountStore
-    @State private var rows: [AccountStore.BoardRow] = []
+    @State private var rows: [AccountStore.TerrRow] = []
     @State private var loaded = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -860,14 +860,14 @@ extension AccountStore {
         var shieldUntil: Date? { isoDate(shield_until) }
         var shielded: Bool { (shieldUntil ?? .distantPast) > Date() }
     }
-    struct BoardRow: Decodable, Identifiable { let user_id: String; let name: String; let color: String; let cells: Int; let me: Bool; var id: String { user_id } }
+    struct TerrRow: Decodable, Identifiable { let user_id: String; let name: String; let color: String; let cells: Int; let me: Bool; var id: String { user_id } }
     struct ClaimResult: Decodable { let ok: Bool?; let error: String?; let balance: Int?; let cost: Int?; let until: String?; let took: Bool? }
 
     func wallet() async -> Wallet? { await call("rest/v1/rpc/my_wallet", [:], as: [Wallet].self)?.first }
     func territoryCells(parents: [UInt64]) async -> [TCell]? {
         await call("rest/v1/rpc/territory_cells", ["parents": parents.prefix(120).map { String(Int64(bitPattern: $0)) }], as: [TCell].self)
     }
-    func territoryBoard() async -> [BoardRow] { await call("rest/v1/rpc/territory_board", [:], as: [BoardRow].self) ?? [] }
+    func territoryBoard() async -> [TerrRow] { await call("rest/v1/rpc/territory_board", [:], as: [TerrRow].self) ?? [] }
     /// Altıgen al: kurallar (sikke, kalkan, komşuluk) sunucuda denetlenir
     func claim(_ cell: UInt64) async -> ClaimResult? {
         await call("functions/v1/territory", ["action": "claim", "cell": String(cell, radix: 16)], as: ClaimResult.self)

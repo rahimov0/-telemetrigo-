@@ -188,6 +188,7 @@ struct ProfileTab: View {
     @State private var editing: ProfilePost?
     @EnvironmentObject var model: AppModel
     @State private var showSearch = false
+    @State private var showAvatar = false
     @State private var showNotifs = false
     @State private var notifBadge = 0
     @AppStorage("notifSeen") private var notifSeen = 0.0
@@ -214,7 +215,7 @@ struct ProfileTab: View {
                 topBar
                 header
                 actions
-                if signedProfile, let s = sum, s.posts > 0 { SharedStatsCard(s: s) }
+                if signedProfile, let s = sum, (s.stat_posts ?? 0) > 0 { SharedStatsCard(s: s) }
                 Picker(L("Tür"), selection: $filter) { Text(L("Hepsi")).tag("all"); Text(L("Spor")).tag("sport"); Text(L("Sürüş")).tag("drive") }.pickerStyle(.segmented)
                 galleryTabs
                 gallery
@@ -236,6 +237,10 @@ struct ProfileTab: View {
             }
         }
         .task(id: account.profile?.id) { await reloadSocial() }
+        .fullScreenCover(isPresented: $showAvatar) {
+            AvatarViewer(uid: account.userIdValue, local: store.avatar, name: account.profile?.display_name ?? store.name, color: account.profile?.color ?? "#3A3A3C", pick: $pick)
+                .modifier(AppearanceScheme())
+        }
         .sheet(isPresented: $showSearch) { PlayerSearchSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showNotifs, onDismiss: { Task { await reloadSocial() }; model.refreshSocialBadge() }) { NotificationsSheet(account: account).modifier(AppearanceScheme()) }
         .sheet(isPresented: $showAccount, onDismiss: { Task { await reloadSocial() } }) { AccountSheet(account: account, store: store).modifier(AppearanceScheme()) }
@@ -288,18 +293,20 @@ struct ProfileTab: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 20) {
-                PhotosPicker(selection: $pick, matching: .images) {
-                    ZStack(alignment: .bottomTrailing) {
+                ZStack(alignment: .bottomTrailing) {
+                    Button { showAvatar = true } label: {
                         Group {
                             if let a = store.avatar { Image(uiImage: a).resizable().scaledToFill() }
                             else { Image(systemName: "person.fill").font(.system(size: 34)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card) }
                         }
                         .frame(width: 72, height: 72).clipShape(Circle())
                         .overlay(Circle().stroke(Color(hex: account.profile?.color ?? "#3A3A3C"), lineWidth: 3).padding(-4))
+                    }.buttonStyle(.plain).accessibilityLabel(L("Profil fotoğrafını büyüt"))
+                    PhotosPicker(selection: $pick, matching: .images) {
                         Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAcc)
                             .frame(width: 26, height: 26).background(Theme.acc, in: Circle()).overlay(Circle().stroke(Theme.bg, lineWidth: 3))
-                    }
-                }.accessibilityLabel(L("Profil fotoğrafını değiştir"))
+                    }.accessibilityLabel(L("Profil fotoğrafını değiştir"))
+                }
                 HStack(spacing: 0) {
                     statColumn("\(publicCount)", L("gönderi"), nil)
                     statColumn(signedProfile ? "\(sum?.followers ?? 0)" : "–", L("takipçi")) { if signedProfile { listKind = .followers } }
@@ -389,7 +396,7 @@ struct ProfileTab: View {
         } else {
             LazyVGrid(columns: cols, spacing: 2) {
                 ForEach(shownPosts) { p in
-                    Button { open = p } label: { PostThumb(url: store.url(for: p), locked: lockTab, badge: kmBadge(p)) }.buttonStyle(.plain)
+                    Button { open = p } label: { PostThumb(url: store.url(for: p), locked: lockTab) }.buttonStyle(.plain)
                         .overlay(alignment: .topTrailing) {
                             if p.pinned { Image(systemName: "pin.fill").font(.caption.weight(.bold)).foregroundStyle(.white).padding(6)
                                 .background(.black.opacity(0.45), in: Circle()).padding(6) }

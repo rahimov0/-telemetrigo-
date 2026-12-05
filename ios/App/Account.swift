@@ -579,7 +579,7 @@ struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let displa
 struct PlayerSummary: Decodable {
     let display_name: String; let color: String; let visibility: String; let map_label: String
     let followers: Int; let following: Int; let posts: Int; let cells: Int; let can_see: Bool; let follow_status: String?
-    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?; let username: String?; let revealed: Bool?
+    let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?; let username: String?; let revealed: Bool?; let stat_posts: Int?
 }
 struct BlockedItem: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let username: String? }
 /// Bir gönderi: küçük kopya (ızgara) ve tam boy (görüntüleyici) adresleriyle

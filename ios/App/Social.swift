@@ -176,6 +176,7 @@ struct PlayerProfileView: View {
     @State private var viewer: ViewerStart?
     @State private var confirmUnfollow = false
     @State private var reportOpen = false
+    @State private var showAvatar = false
     @State private var blockOpen = false
     @State private var busy = false
     @State private var note: String?
@@ -192,7 +193,7 @@ struct PlayerProfileView: View {
                     if !isMe { followButton(s) }
                     if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2) }
                     if s.can_see {
-                        if s.posts > 0 { SharedStatsCard(s: s) }
+                        if (s.stat_posts ?? 0) > 0 { SharedStatsCard(s: s) }
                         if items.isEmpty && loaded {
                             VStack(spacing: 8) {
                                 Image(systemName: "photo.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Theme.text3)
@@ -215,6 +216,7 @@ struct PlayerProfileView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .task { await reload() }
+        .fullScreenCover(isPresented: $showAvatar) { AvatarViewer(uid: uid, local: nil, name: shownName, color: sum?.color ?? "#3A3A3C", pick: nil).modifier(AppearanceScheme()) }
         .fullScreenCover(item: $viewer) { v in
             PostViewer(account: account, ownerId: uid, ownerName: shownName, ownerColor: sum?.color ?? "#3A3A3C", items: items, start: v.index)
                 .modifier(AppearanceScheme())
@@ -256,8 +258,10 @@ struct PlayerProfileView: View {
     private func header(_ s: PlayerSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 18) {
-                AvatarView(uid: s.map_label == "name" ? uid : nil, name: shownName, color: s.color, size: 72)
-                    .overlay(Circle().stroke(Color(hex: s.color), lineWidth: 3).padding(-4))
+                Button { if s.map_label == "name" || isMe { showAvatar = true } } label: {
+                    AvatarView(uid: s.map_label == "name" ? uid : nil, name: shownName, color: s.color, size: 72)
+                        .overlay(Circle().stroke(Color(hex: s.color), lineWidth: 3).padding(-4))
+                }.buttonStyle(.plain)
                 HStack(spacing: 0) {
                     stat(s.posts, L("gönderi")); stat(s.followers, L("takipçi")); stat(s.following, L("takip"))
                 }
@@ -296,12 +300,6 @@ struct PlayerProfileView: View {
                         .overlay(AsyncImage(url: it.thumb) { ph in
                             if let img = ph.image { img.resizable().scaledToFill() } else { Theme.card }
                         })
-                        .overlay(alignment: .bottomLeading) {
-                            if let d = it.post.distance_km, d > 0 {
-                                Text(Fmt.num(d / (Units.distDiv / 1000), 1) + " " + Units.distUnit).font(.caption2.weight(.bold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 7).frame(height: 20).background(.black.opacity(0.55), in: Capsule()).padding(6)
-                            }
-                        }
                         .clipped().contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }

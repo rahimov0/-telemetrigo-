@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import KrovaCore
 
 /// "3 dk", "2 sa" gibi göreli zaman
@@ -38,10 +39,19 @@ struct AvatarView: View {
 /// Başkalarının görebildiği toplam veriler (yalnızca profilde paylaşılan gönderilerden)
 struct SharedStatsCard: View {
     let s: PlayerSummary
+    var showNote = true
     private var div: Double { Units.distDiv / 1000 }
     private func dist(_ km: Double) -> String { Fmt.num(km / div, km / div < 100 ? 1 : 0) + " " + Units.distUnit }
     /// Tek satırlık, sade özet: sayı üstte, küçük etiket altta, aralarda ince ayraç
     var body: some View {
+        VStack(spacing: 6) {
+            stats
+            if let n = partialNote { Text(n).font(.system(size: 10)).foregroundStyle(Theme.text3) }
+        }
+        .padding(.vertical, 10).padding(.horizontal, 4).frame(maxWidth: .infinity)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+    private var stats: some View {
         HStack(spacing: 0) {
             col(dist(s.total_km), L("Toplam mesafe"))
             divider
@@ -51,8 +61,11 @@ struct SharedStatsCard: View {
             divider
             col(s.best_pace.map { paceText($0) } ?? "—", L("En iyi tempo"))
         }
-        .padding(.vertical, 10).padding(.horizontal, 4).frame(maxWidth: .infinity)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+    /// Veri yalnızca mesafesi kaydedilmiş gönderilerden hesaplanır; hepsinde yoksa bunu açıkça yazarız
+    var partialNote: String? {
+        guard let n = s.stat_posts, n < s.posts else { return nil }
+        return LF("%d gönderiden %d tanesine göre", s.posts, n)
     }
     private var divider: some View { Rectangle().fill(Theme.text3.opacity(0.3)).frame(width: 1, height: 26) }
     private func col(_ value: String, _ label: String) -> some View {
@@ -249,3 +262,48 @@ struct NotificationsSheet: View {
 }
 
 struct UidItem: Identifiable { let id: String }
+
+
+/// Profil fotoğrafını tam ekran gösterir; kendi profilinde yeni fotoğraf seçilebilir
+struct AvatarViewer: View {
+    let uid: String?
+    let local: UIImage?
+    let name: String
+    let color: String
+    var pick: Binding<PhotosPickerItem?>?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 28) {
+                Spacer()
+                ZStack {
+                    Circle().fill(Color(hex: color))
+                    Text(String(name.prefix(1)).uppercased()).font(.system(size: 120, weight: .bold)).foregroundStyle(.white)
+                    if let local { Image(uiImage: local).resizable().scaledToFill() }
+                    else if let uid { AsyncImage(url: AccountStore.avatarURL(uid)) { ph in if let i = ph.image { i.resizable().scaledToFill() } } }
+                }
+                .frame(width: UIScreen.main.bounds.width - 40, height: UIScreen.main.bounds.width - 40).clipShape(Circle())
+                if let pick {
+                    PhotosPicker(selection: pick, matching: .images) {
+                        Label(L("Fotoğrafı değiştir"), systemImage: "camera.fill").font(.headline).foregroundStyle(Theme.onAcc)
+                            .padding(.horizontal, 22).frame(height: 46).background(Theme.acc, in: Capsule())
+                    }
+                }
+                Spacer()
+            }
+            VStack {
+                HStack {
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 40, height: 40).background(.white.opacity(0.18), in: Circle())
+                    }.accessibilityLabel(L("Kapat"))
+                }.padding(16)
+                Spacer()
+            }
+        }
+        .onChange(of: pick?.wrappedValue) { _, v in if v != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { dismiss() } } }
+    }
+}

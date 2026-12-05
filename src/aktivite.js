@@ -1,7 +1,7 @@
 // Aktivite sayfası: liste, detay (harita, splitler, grafikler) ve fotoğraf şablon editörü.
 import { parseGpx } from './gpx.js';
 import { putAct, getAct, delAct, listActs, TYPES } from './store.js';
-import { analyze, fitRoute, routePath, visibleRange, fmtDur, fmtPace, fmtKm, fmtNum, photoTime, guessType } from './activity.js';
+import { analyze, applyManual, fitRoute, routePath, visibleRange, fmtDur, fmtPace, fmtKm, fmtNum, photoTime, guessType } from './activity.js';
 import { drawTiles, MAP_STYLES, onTile, tilesIdle } from './tiles.js';
 import { tabButton, thumbStrip } from './dockui.js';
 import { compose, TEMPLATES, FORMATS, ROUTE_COLORS, FIELDS, SHAPES, TEXT_COLORS, FONTS, MAX_FIELDS } from './compose.js';
@@ -30,8 +30,9 @@ async function importGpx(text, name, extra = {}) {
   const g = parseGpx(text, extra.type ? { type: extra.type } : {});
   const type = extra.type || (TYPES[g.type] ? g.type : guessType(g));
   const id = extra.id || 'g' + g.start;
-  const A = analyze(g, type);
+  const A = applyManual(analyze(g, type), extra.manual);
   const rec = { id, name: name || g.name || 'GPX', type, start: g.start, end: g.end, dist: A.dist, moving: A.movingTime, gpx: text, src: extra.src || 'gpx', steps: extra.steps || null, kcal: extra.kcal || null };
+  if (extra.manual) rec.manual = extra.manual;
   await putAct(rec);
   return rec;
 }
@@ -54,7 +55,7 @@ async function syncLast() {
 }
 // iOS uygulaması aktiviteyi buradan verir (sayfa açılırken window.__TG_PENDING ile, ya da çağrıyla)
 async function openPending(P) {
-  const rec = await importGpx(P.gpx, P.name, { type: P.type, src: 'app', steps: P.steps, kcal: P.kcal, id: 'a' + Date.parse((P.gpx.match(/<time>([^<]+)<\/time>/) || [])[1] || '') || undefined });
+  const rec = await importGpx(P.gpx, P.name, { type: P.type, src: 'app', steps: P.steps, kcal: P.kcal, manual: P.manual || null, id: 'a' + Date.parse((P.gpx.match(/<time>([^<]+)<\/time>/) || [])[1] || '') || undefined });
   const h = rec.id + (P.view === 'photo' ? '/foto' : '');
   history.replaceState(null, '', '#' + h);
   await openDetail(rec.id, P.view === 'photo');
@@ -95,7 +96,7 @@ async function openDetail(id, edit) {
   if (!rec) { setMsg('Aktivite bulunamadı.'); location.hash = ''; return; }
   if (cur?.rec.id !== id) {
     const g = parseGpx(rec.gpx, { type: rec.type });
-    cur = { rec, g, A: analyze(g, rec.type), pins: [] }; cur.A.steps = rec.steps || 0; cur.A.kcal = rec.kcal || 0;
+    cur = { rec, g, A: applyManual(analyze(g, rec.type), rec.manual), pins: [] }; cur.A.steps = rec.steps || 0; cur.A.kcal = rec.kcal || 0;
   }
   const { g, A } = cur, T = TYPES[A.type] || {};
   $('dType').textContent = T.name || ''; $('dTitle').textContent = titleFor(A.type, g.start); $('dSub').textContent = dateStr(g.start);
@@ -124,7 +125,7 @@ async function openDetail(id, edit) {
 }
 $('dTypeSel').onchange = async () => {
   const t = $('dTypeSel').value; cur.rec.type = t; const g = parseGpx(cur.rec.gpx, { type: t });
-  cur.g = g; cur.A = analyze(g, t); cur.A.steps = cur.rec.steps || 0; cur.A.kcal = cur.rec.kcal || 0; cur.rec.dist = cur.A.dist; cur.rec.moving = cur.A.movingTime; await putAct(cur.rec); openDetail(cur.rec.id);
+  cur.g = g; cur.A = applyManual(analyze(g, t), cur.rec.manual); cur.A.steps = cur.rec.steps || 0; cur.A.kcal = cur.rec.kcal || 0; cur.rec.dist = cur.A.dist; cur.rec.moving = cur.A.movingTime; await putAct(cur.rec); openDetail(cur.rec.id);
 };
 $('delAct').onclick = async () => {
   if (!confirm('Bu aktivite bu cihazdan silinsin mi? Bu işlem geri alınamaz.')) return;
@@ -256,8 +257,10 @@ async function applyRestore(R) {
 
 function openEditor() {
   const tplSet = v => { ed.tpl = v; prefs.tpl = v; ed.pos = {}; ed.scale = {}; savePrefs(); scheduleEd(); };
-  if (isApp) thumbStrip($('tpl'), TEMPLATES, () => ed.tpl, tplSet, (x, w, h, k) => compose(x, { ...edState(w, h), tpl: k, mapStyle: 'yok', pos: {}, scale: {}, sel: null }, edData(), { fetchTiles: false }));
-  else segButtons($('tpl'), TEMPLATES, () => ed.tpl, tplSet);
+  const TPLS = cur.rec.manual ? Object.fromEntries(Object.entries(TEMPLATES).filter(([k]) => k === 'buyuk' || k === 'liste')) : TEMPLATES;
+  if (cur.rec.manual && !TPLS[ed.tpl]) ed.tpl = 'buyuk';
+  if (isApp) thumbStrip($('tpl'), TPLS, () => ed.tpl, tplSet, (x, w, h, k) => compose(x, { ...edState(w, h), tpl: k, mapStyle: 'yok', pos: {}, scale: {}, sel: null }, edData(), { fetchTiles: false }));
+  else segButtons($('tpl'), TPLS, () => ed.tpl, tplSet);
   segButtons($('fmt'), { '3:4': '3:4 Profil', '9:16': '9:16 Hikâye', '4:5': '4:5 Gönderi', '1:1': '1:1 Kare', orij: 'Fotoğraf' }, () => ed.fmt, v => { ed.fmt = v; prefs.fmt = v; ed.pos = {}; savePrefs(); scheduleEd(); });
   segButtons($('edMap'), Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.name])), () => ed.mapStyle, v => { ed.mapStyle = v; prefs.edMap = v; savePrefs(); scheduleEd(); });
   segButtons($('shape'), SHAPES, () => ed.shape, v => { ed.shape = v; prefs.shape = v; ed.pos = {}; savePrefs(); scheduleEd(); });
@@ -275,6 +278,7 @@ function openEditor() {
   sg('signPos', { altorta: 'Alt orta', solalt: 'Sol alt', sagalt: 'Sağ alt', ust: 'Üst orta' }, 'signPos');
   sg('signSize', { k: 'Küçük', o: 'Orta', b: 'Büyük' }, 'signSize');
   sg('signLine', { alt: 'Açık', yok: 'Kapalı' }, 'signLine');
+  document.querySelectorAll('.dockTabs button').forEach(b => { if (b.textContent === 'Harita' || b.textContent === 'Renk') b.style.display = cur.rec.manual ? 'none' : ''; });
   renderFields(); $('addPh').classList.toggle('hidden', !!ed.photo);
   $('hide').checked = ed.hide; $('sign').checked = ed.sign; $('signBox').classList.toggle('hidden', !ed.sign);
   $('edBack').href = '#' + cur.rec.id;
@@ -285,6 +289,8 @@ function renderFields() {
   for (const [k, name] of Object.entries(FIELDS)) {
     if (k === 'steps' && !(cur.A.steps > 0)) continue;
     if (k === 'kcal' && !(cur.A.kcal > 0)) continue;
+    if (cur.rec.manual && (k === 'gain' || k === 'max')) continue;
+    if (cur.rec.manual && ed.fields.includes(k)) ed.fields = ed.fields.filter(x => x !== k);
     const b = document.createElement('button'); b.type = 'button';
     b.textContent = k === 'pace' ? (cur.A.pace ? 'Tempo' : 'Ort. hız') : k === 'max' ? (cur.A.pace ? 'En iyi tempo' : 'Maks hız') : name;
     b.className = ed.fields.includes(k) ? 'on' : '';
@@ -322,7 +328,7 @@ function edSize() {
 let edRaf = 0;
 function scheduleEd() { if (!edRaf) edRaf = requestAnimationFrame(() => { edRaf = 0; drawEd(); }); }
 function edState(W, H) { return { ...ed, W, H, pos: ed.pos, scale: ed.scale }; }
-function edData() { return { g: cur.g, A: cur.A, title: titleFor(cur.A.type, cur.g.start), subtitle: dateStr(cur.g.start), pins: cur.pins }; }
+function edData() { return { g: cur.g, A: cur.A, noRoute: !!cur.rec.manual, title: titleFor(cur.A.type, cur.g.start), subtitle: dateStr(cur.g.start), pins: cur.pins }; }
 function drawEd() {
   if (!cur || $('vEdit').classList.contains('hidden')) return;
   const cv = $('ed'), [W, H] = edSize();

@@ -550,8 +550,23 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     func gpxText(_ a: Activity) -> String {
+        if a.manual == true { return manualGPX(a) }
         if let s = try? String(contentsOf: gpxURL(a), encoding: .utf8) { return s }
         return makeGPX(a, readPoints(a.id))
+    }
+    /// Elle girilen aktivitede rota yoktur; fotoğraf/video editörü yalnızca zaman aralığını bu iki noktalık iz üzerinden alır.
+    private func manualGPX(_ a: Activity) -> String {
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let end = a.end ?? a.start.addingTimeInterval(a.moving)
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="TelemetriGo iOS Aktivite" xmlns="http://www.topografix.com/GPX/1/1">
+        <metadata><name>\(a.type.title(a.start))</name><time>\(iso.string(from: a.start))</time></metadata>
+        <trk><name>\(a.type.title(a.start))</name><type>\(a.type.rawValue)</type><trkseg>
+        <trkpt lat="41.0" lon="29.0"><time>\(iso.string(from: a.start))</time></trkpt>
+        <trkpt lat="41.01" lon="29.0"><time>\(iso.string(from: end))</time></trkpt>
+        </trkseg></trk></gpx>
+        """
     }
     private func writeGPX(_ a: Activity, _ pts: [TrackPoint]) {
         try? makeGPX(a, pts).write(to: gpxURL(a), atomically: true, encoding: .utf8)

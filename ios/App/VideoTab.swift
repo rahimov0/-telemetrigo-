@@ -18,7 +18,9 @@ extension VideoTab {
         var all = act.activities
         if let l = lead { all.removeAll { $0.id == l.id }; all.insert(l, at: 0) }   // seçilen aktivite ilk kart olur
         let list: [[String: Any]] = all.prefix(6).map { a in
-            ["name": a.type.title(a.start), "type": a.type.rawValue, "gpx": act.gpxText(a)]
+            var d: [String: Any] = ["name": a.type.title(a.start), "type": a.type.rawValue, "gpx": act.gpxText(a)]
+            if a.manual == true { d["manual"] = ["dist": a.distance, "moving": a.moving]; d["steps"] = NSNull(); d["kcal"] = a.kcalManual.map { Int($0.rounded()) } ?? NSNull() }
+            return d
         }
         guard let d = try? JSONSerialization.data(withJSONObject: list), let s = String(data: d, encoding: .utf8) else { return "[]" }
         return s

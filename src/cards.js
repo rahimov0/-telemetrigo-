@@ -1,7 +1,7 @@
 // Videoya sabit "aktivite kartı" ekleme: rota + değerler görseli, istenen saniyede ve sürede ekranda kalır.
 import { compose, TEMPLATES, SHAPES, TEXT_COLORS, ROUTE_COLORS, MAX_FIELDS } from './compose.js';
 import { parseGpx } from './gpx.js';
-import { analyze, guessType } from './activity.js';
+import { analyze, applyManual, guessType } from './activity.js';
 import { putAct, getAct, listActs, TYPES } from './store.js';
 import { MAP_STYLES, tilesIdle } from './tiles.js';
 
@@ -23,20 +23,21 @@ export async function importNative() {
     try {
       const id = 'a' + Date.parse((P.gpx.match(/<time>([^<]+)<\/time>/) || [])[1] || '');
       if (!id || id === 'aNaN' || await getAct(id)) continue;
-      const g = parseGpx(P.gpx, P.type ? { type: P.type } : {}), type = P.type || (TYPES[g.type] ? g.type : guessType(g)), A = analyze(g, type);
-      await putAct({ id, name: P.name || g.name || 'GPX', type, start: g.start, end: g.end, dist: A.dist, moving: A.movingTime, gpx: P.gpx, src: 'app', steps: P.steps || null, kcal: P.kcal || null });
+      const g = parseGpx(P.gpx, P.type ? { type: P.type } : {}), type = P.type || (TYPES[g.type] ? g.type : guessType(g)), A = applyManual(analyze(g, type), P.manual);
+      await putAct({ id, name: P.name || g.name || 'GPX', type, start: g.start, end: g.end, dist: A.dist, moving: A.movingTime, gpx: P.gpx, src: 'app', steps: P.steps || null, kcal: P.kcal || null, manual: P.manual || null });
     } catch (e) { console.warn("import", e.message); }
   }
 }
 
 async function render(c) {
   const rec = await getAct(c.actId); if (!rec) throw new Error('Aktivite bulunamadı');
-  const g = parseGpx(rec.gpx, { type: rec.type }), A = analyze(g, rec.type); A.steps = rec.steps || 0; A.kcal = rec.kcal || 0;
-  const data = { g, A, title: titleFor(rec.type, g.start), subtitle: dateStr(g.start), pins: [] };
+  const g = parseGpx(rec.gpx, { type: rec.type }), A = applyManual(analyze(g, rec.type), rec.manual); A.steps = rec.steps || 0; A.kcal = rec.kcal || 0;
+  const data = { g, A, noRoute: !!rec.manual, title: titleFor(rec.type, g.start), subtitle: dateStr(g.start), pins: [] };
   const prefs = JSON.parse(localStorage.getItem('tg-act-prefs') || '{}');
   const S = { tpl: c.tpl, W: 1080, H: 1080, mapStyle: c.mapStyle, shape: c.shape, color: c.color, textColor: c.textColor === 'otomatik' ? 'beyaz' : c.textColor,
     font: prefs.font || 'standart', fields: prefs.fields || ['dist', 'time', 'pace'], hide: true, sign: false, transparent: true, pos: {}, scale: {} };
   const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1080; const ctx = cv.getContext('2d');
+  if (rec.manual && (S.tpl === 'rota' || S.tpl === 'saydam' || S.tpl === 'bant' || S.tpl === 'kart')) S.tpl = 'buyuk';
   let boxes = compose(ctx, S, data);
   if (c.mapStyle !== 'yok') { await tilesIdle(6000); boxes = compose(ctx, S, data); }
   const list = Object.values(boxes), pad = 20;

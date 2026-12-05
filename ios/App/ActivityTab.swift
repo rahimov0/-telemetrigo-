@@ -1080,10 +1080,10 @@ struct ActivityDetail: View {
                     cutNote
                     statsPanel
                     qualityNote
-                    if !isManual {
-                        VStack(spacing: 10) {
-                            Button { photo = true } label: { Label(L("Fotoğrafa ekle"), systemImage: "photo") }.buttonStyle(AccButton(height: 52))
-                            Button { videoPick = true } label: { Label(L("Videoya ekle"), systemImage: "film") }.buttonStyle(GhostButton(height: 52))
+                    VStack(spacing: 10) {
+                        Button { photo = true } label: { Label(L("Fotoğrafa ekle"), systemImage: "photo") }.buttonStyle(AccButton(height: 52))
+                        Button { if isManual { model.openVideo(mode: "card", lead: a) } else { videoPick = true } } label: { Label(L("Videoya ekle"), systemImage: "film") }.buttonStyle(GhostButton(height: 52))
+                        if !isManual {
                             if coords.count > 1 { Button { flyover = true } label: { Label(L("Flyover videosu"), systemImage: "globe.europe.africa.fill") }.buttonStyle(GhostButton(height: 52)) }
                         }
                     }
@@ -1305,6 +1305,7 @@ struct PhotoEditorSheet: View {
     var steps: Int? = nil
     var kcal: Double? = nil
     var lead: Activity? = nil
+    var manual: [String: Any]? { lead?.manual == true ? ["dist": lead!.distance, "moving": lead!.moving] : nil }
     var replacing: ProfilePost? = nil      // profildeki bir paylaşımı düzenliyorsak: yeni görsel onun yerine geçer
     var restore: [String: Any]? = nil      // önceki editör ayarları ve kaynak fotoğraf
     @State private var editState: String?
@@ -1322,10 +1323,10 @@ struct PhotoEditorSheet: View {
                 }
             }.padding(.horizontal, 16).frame(height: 56).background(Theme.bg)
             Divider().overlay(Theme.line)
-            ActivityWeb(gpx: gpx, name: name, type: type, steps: steps, kcal: kcal, restore: restore, toVideo: { g, n in
+            ActivityWeb(gpx: gpx, name: name, type: type, steps: steps, kcal: kcal, manual: manual, restore: restore, toVideo: { g, n in
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    if let l = lead { model.openVideo(mode: "live", lead: l) } else { model.pendingGpx = (n, g); model.openVideo(mode: "live", lead: nil) }
+                    if let l = lead { model.openVideo(mode: l.manual == true ? "card" : "live", lead: l) } else { model.pendingGpx = (n, g); model.openVideo(mode: "live", lead: nil) }
                 }
             }, onImage: { _ in }, onProfile: { d, ext, st, ph in
                 shareData = (d, ext); editState = st; editPhoto = ph; caption = replacing?.caption ?? ""; askCaption = true
@@ -1351,6 +1352,7 @@ struct ActivityWeb: UIViewRepresentable {
     let gpx: String, name: String, type: String
     var steps: Int? = nil
     var kcal: Double? = nil
+    var manual: [String: Any]? = nil
     var restore: [String: Any]? = nil
     let toVideo: (String, String) -> Void
     var onImage: ((URL) -> Void)? = nil     // dışa aktarılan görsel (profil galerisine eklenir)
@@ -1367,6 +1369,7 @@ struct ActivityWeb: UIViewRepresentable {
         var payload: [String: Any] = ["gpx": gpx, "name": name, "type": type, "view": "photo"]
         payload["steps"] = steps ?? NSNull()
         payload["kcal"] = kcal.map { Int($0.rounded()) } ?? NSNull()
+        if let manual { payload["manual"] = manual }
         if let restore { payload["restore"] = restore }
         if let d = try? JSONSerialization.data(withJSONObject: payload), let j = String(data: d, encoding: .utf8) {
             cfg.userContentController.addUserScript(WKUserScript(source: "window.__TG_PENDING = \(j);", injectionTime: .atDocumentStart, forMainFrameOnly: true))

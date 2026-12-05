@@ -81,7 +81,9 @@ export function compose(ctx, s, data, { fetchTiles = true } = {}) {
     ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
   } else if (s.tpl !== 'saydam' && !s.transparent) { ctx.fillStyle = '#0B0B0D'; ctx.fillRect(0, 0, W, H); }
 
+  if (data.noRoute && ['rota', 'saydam', 'bant', 'kart'].includes(s.tpl)) s = { ...s, tpl: 'buyuk' };   // rotasız (elle girilen) aktivitede yalnız değer şablonları
   const L = layout(s.tpl, W, H, s), boxes = {};
+  if (data.noRoute) { delete L.route; if (L.stats && s.tpl === 'buyuk') L.stats.cy = (H / W > 1.5 ? .42 : .5); }
   const col = ROUTE_COLORS[s.color] || '#fff';
   const tc = s.textColor === 'rota' ? col : TEXT_HEX[s.textColor] || null;   // null = otomatik (şablona göre)
   for (const [id, b] of Object.entries(L)) {
@@ -157,6 +159,7 @@ const shadowFor = (ctx, c, on = true) => shadowOn(ctx, on, isLight(c) ? 'rgba(0,
 const shapeR = (s, w, h) => s.shape === 'daire' ? Math.min(w, h) / 2 : s.shape === 'keskin' ? 0 : 36;
 
 function drawRouteIn(ctx, w, h, s, data, col, fetchTiles, { radius = 0, pad = .08, mapBg = true } = {}) {
+  if (data.noRoute) return;
   const { g } = data, [i0, i1] = visibleRange(g, s.hide ? 200 : 0);
   if (i1 <= i0) return;
   const box = { x: 0, y: 0, w, h };

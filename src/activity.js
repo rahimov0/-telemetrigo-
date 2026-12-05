@@ -146,3 +146,11 @@ function readExif(v, t) {
   const ms = Date.parse(iso);
   return isFinite(ms) ? ms : null;
 }
+
+/** Elle girilen aktivite: rota yok, değerler kullanıcının girdiği gibi (iki noktalık sahte iz yalnızca zaman aralığını taşır). */
+export function applyManual(A, m) {
+  if (!m) return A;
+  A.dist = m.dist || 0; A.movingTime = m.moving || 0; A.avg = A.movingTime > 0 ? A.dist / A.movingTime : 0; A.vmax = A.avg;
+  A.gain = NaN; A.loss = NaN; A.splits = []; A.noRoute = true;
+  return A;
+}

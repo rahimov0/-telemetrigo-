@@ -69,7 +69,7 @@ enum Cal {
     static func active(_ t: ActType, dist: Double, moving: Double) -> Double? {
         Calories.active(kind: t.kind, distance: dist, movingTime: moving, weightKg: kg)
     }
-    static func active(_ a: Activity) -> Double? { active(a.type, dist: a.distance, moving: a.moving) }
+    static func active(_ a: Activity) -> Double? { a.kcalManual ?? active(a.type, dist: a.distance, moving: a.moving) }
 }
 
 // MARK: Hedef halkası

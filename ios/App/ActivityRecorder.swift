@@ -64,6 +64,8 @@ struct Activity: Codable, Identifiable, Hashable {
     var cutReason: String? = nil // "vehicle" (araca binilen noktada) / "idle" (hareketsiz kalınan noktada) kesildiyse
     var preview: [[Double]]? = nil   // rota küçük resmi için seyreltilmiş [enlem, boylam]
     var share: ShareMode? = nil      // harita paylaşım seçimi (yoksa: eski kayıt, "sadece ben")
+    var manual: Bool? = nil          // elle girilen aktivite: rota yok, haritaya ve alan oyununa girmez
+    var kcalManual: Double? = nil    // elle girilen kalori (yoksa formülle hesaplanır)
     var gpxName: String { "Aktivite_\(Session.nameFmt.string(from: start)).gpx" }
 }
 
@@ -297,6 +299,18 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         guard let i = activities.firstIndex(where: { $0.id == id }) else { return }
         activities[i].share = m
         saveMeta(activities[i])
+    }
+    /// Elle girilen aktivite (koşu bandı, saat verisi, kayıt unutulan antrenman). Rotası yoktur; haritaya girmez ve Sağlık'a yazılmaz.
+    @discardableResult
+    func saveManual(id: String? = nil, type: ActType, start: Date, duration: Double, distance: Double, kcal: Double?) -> Activity {
+        var a = Activity(id: id ?? UUID().uuidString, type: type, start: start, share: .off)
+        a.end = start.addingTimeInterval(duration)
+        a.distance = distance; a.moving = duration; a.maxSpeed = distance / max(duration, 1)
+        a.manual = true; a.kcalManual = kcal
+        saveMeta(a)
+        if let i = activities.firstIndex(where: { $0.id == a.id }) { activities[i] = a } else { activities.append(a) }
+        activities.sort { $0.start > $1.start }
+        return a
     }
     func delete(_ a: Activity) {
         for u in [pointsURL(a.id), metaURL(a.id), gpxURL(a)] { try? FileManager.default.removeItem(at: u) }

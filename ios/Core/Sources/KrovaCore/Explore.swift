@@ -17,8 +17,12 @@ public enum ShareMode: String, Codable, CaseIterable, Sendable {
 public enum ExploreRules {
     public static let version = 4   // 1: çözünürlük 10, 2: çözünürlük 11, 3: (hatalı build, 11 kaldı), 4: çözünürlük 12
 
-    /// Keşif'e yalnızca spor türleri sayılır (yürüyüş, koşu, tırmanış, bisiklet); motor ve araç hiçbir zaman.
-    public static func eligible(_ kind: ActivityKind) -> Bool { kind.group == .sport }
+    /// Kişisel Keşif haritasına her tür işlenebilir (spor ve sürüş); sürüş ayrı bir katmandır.
+    public static func eligible(_ kind: ActivityKind) -> Bool { true }
+    /// Ortak harita / alan oyununa yalnızca yürüyerek yapılanlar girer. Bisiklet ve sürüş çok daha geniş alan kaplayacağından adil olmaz.
+    public static func competes(_ kind: ActivityKind) -> Bool { kind == .walk || kind == .run || kind == .hike }
+    /// Bir seçimin bu tür için geçerli hâli: yarışmayan türde "herkese açık" kişisele düşer
+    public static func clamp(_ mode: ShareMode, _ kind: ActivityKind) -> ShareMode { mode == .shared && !competes(kind) ? .personal : mode }
 
     /// İki ardışık nokta arası bu kadardan (m) uzaksa (tünel, sinyal kaybı) aradaki hücreler doldurulmaz
     public static let maxGapFill = 250.0

@@ -20,22 +20,22 @@ struct LayerDot: Identifiable { let id: UInt64; let coord: CLLocationCoordinate2
         return c
     }
 
-    func update(region r: MKCoordinateRegion?, mode: ShareMode, store: ExploreStore, account: AccountStore) {
+    func update(region r: MKCoordinateRegion?, mode: ShareMode, group: ActivityGroup = .sport, store: ExploreStore, account: AccountStore) {
         task?.cancel()
         guard let r, mode != .off else { hexes = []; dots = []; return }
         let span = r.span.latitudeDelta
         let mine = account.profile.map { Color(hex: $0.color) } ?? Color(red: 0.18, green: 0.78, blue: 0.72)
-        if mode == .shared, account.signedIn { shared(r, span, account, mine) } else { personal(r, span, store, mine) }
+        if mode == .shared, account.signedIn { shared(r, span, account, mine) } else { personal(r, span, store, mine, group) }
     }
 
-    private func personal(_ r: MKCoordinateRegion, _ span: Double, _ store: ExploreStore, _ tint: Color) {
+    private func personal(_ r: MKCoordinateRegion, _ span: Double, _ store: ExploreStore, _ tint: Color, _ group: ActivityGroup) {
         let pad = 1.25, now = Date().timeIntervalSince1970
         func inView(_ id: UInt64) -> Bool {
             guard let c = store.center(id) else { return false }
             return abs(c.lat - r.center.latitude) <= r.span.latitudeDelta / 2 * pad && abs(c.lon - r.center.longitude) <= r.span.longitudeDelta / 2 * pad
         }
         if span <= 0.03 {
-            let visible = store.cells.filter { inView($0.key) }
+            let visible = store.cells(in: group).filter { inView($0.key) }
             if visible.count <= 3000 {
                 dots = []
                 hexes = visible.map { LayerHex(id: $0.key, coords: coords($0.key), color: tint, strong: now - $0.value.last < 7 * 86_400) }
@@ -43,8 +43,8 @@ struct LayerDot: Identifiable { let id: UInt64; let coord: CLLocationCoordinate2
             }
         }
         var res = span < 0.05 ? 12 : span < 0.2 ? 11 : span < 0.5 ? 10 : span < 1 ? 9 : span < 3 ? 7 : 5
-        var visible = store.lod(res).filter { inView($0.key) }
-        while visible.count > 1500, res > 3 { res -= 1; visible = store.lod(res).filter { inView($0.key) } }
+        var visible = store.lod(res, in: group).filter { inView($0.key) }
+        while visible.count > 1500, res > 3 { res -= 1; visible = store.lod(res, in: group).filter { inView($0.key) } }
         hexes = []
         dots = visible.compactMap { id, _ in store.center(id).map { LayerDot(id: id, coord: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon), color: tint) } }
     }

@@ -6,8 +6,15 @@ import KrovaCore
 /// Keşif: yürünen yerlerin altıgen hücre haritası. Kaynak veri her zaman aktivitelerin rota noktalarıdır;
 /// hücreler bunlardan türetilir ve önbelleğe yazılır (kural sürümü değişirse önbellek atılıp yeniden üretilir).
 final class ExploreStore: ObservableObject {
+    /// Ekranda gösterilen katmanın hücreleri (spor ya da sürüş)
     @Published private(set) var cells: [UInt64: CellVisit] = [:]
-    @Published private(set) var activityCount = 0
+    /// Gösterilen katman: spor (yürüyüş, koşu, tırmanış, bisiklet) ya da sürüş (motor, araç). Sürüş yalnızca kişiseldir.
+    @Published var layer: ActivityGroup = .sport { didSet { if layer != oldValue { lodCache = [:]; cells = layer == .sport ? sportCells : driveCells } } }
+    @Published private(set) var hasDrive = false
+    @Published private(set) var groupOf: [String: ActivityGroup] = [:]
+    var activityCount: Int { groupOf.values.filter { $0 == layer }.count }
+    private var sportCells: [UInt64: CellVisit] = [:]
+    private var driveCells: [UInt64: CellVisit] = [:]
     @Published private(set) var busy = false
     /// Herkese açık aktivitelerin hücre kümesi değiştikçe artar (sunucu eşitlemesi bunu izler)
     @Published private(set) var sharedRevision = 0
@@ -16,6 +23,7 @@ final class ExploreStore: ObservableObject {
     private var items: [String: [String: CellVisit]] = [:]   // aktivite → hücre (onaltılık) → ziyaret
     private var inFlight = Set<String>()
     private var lodCache: [Int: [UInt64: Agg]] = [:]
+    private var lodCacheOther: [Int: [UInt64: Agg]] = [:]
     private var centerCache: [UInt64: (lat: Double, lon: Double)] = [:]
 
     struct Agg { var count: Int; var last: Double }
@@ -52,11 +60,12 @@ final class ExploreStore: ObservableObject {
     func sync(_ acts: [Activity], read: @escaping @Sendable (String) -> [TrackPoint]) {
         let wanted = acts.filter { $0.end != nil && ExploreRules.eligible($0.type.kind) && $0.shareMode.countsForExplore }
         let ids = Set(wanted.map(\.id))
-        let newShared = Set(wanted.filter { $0.shareMode == .shared }.map(\.id))
+        groupOf = Dictionary(uniqueKeysWithValues: wanted.map { ($0.id, $0.type.kind.group) })
+        // Yalnızca yürüyerek yapılanlar ortak haritaya gider (shareMode bisiklet ve sürüşte "herkese açık"ı zaten kişisele indirir)
+        let newShared = Set(wanted.filter { $0.shareMode == .shared && ExploreRules.competes($0.type.kind) }.map(\.id))
         if newShared != sharedIDs { sharedIDs = newShared; sharedRevision += 1 }
         var changed = false
         for k in Array(items.keys) where !ids.contains(k) { items[k] = nil; changed = true }
-        activityCount = wanted.count
         let missing = wanted.filter { items[$0.id] == nil && !inFlight.contains($0.id) }
         if changed { rebuild(); save() }
         guard !missing.isEmpty else { return }
@@ -82,14 +91,20 @@ final class ExploreStore: ObservableObject {
     }
 
     private func rebuild() {
-        var all: [UInt64: CellVisit] = [:]
-        for (_, m) in items {
+        var sport: [UInt64: CellVisit] = [:], drive: [UInt64: CellVisit] = [:]
+        for (id, m) in items {
             let part = Dictionary(uniqueKeysWithValues: m.compactMap { (k, v) in UInt64(k, radix: 16).map { ($0, v) } })
-            ExploreEngine.merge(&all, part)
+            if groupOf[id] == .drive { ExploreEngine.merge(&drive, part) } else { ExploreEngine.merge(&sport, part) }
         }
-        lodCache = [:]
-        cells = all
+        lodCache = [:]; lodCacheOther = [:]
+        sportCells = sport; driveCells = drive
+        hasDrive = !drive.isEmpty
+        if layer == .drive && drive.isEmpty { layer = .sport }
+        cells = layer == .sport ? sport : drive
     }
+
+    /// Belirli bir katmanın hücreleri (kayıt ekranı, kendi türünün katmanını gösterir)
+    func cells(in g: ActivityGroup) -> [UInt64: CellVisit] { g == .sport ? sportCells : driveCells }
 
     private func save() {
         let c = Cache(version: ExploreRules.version, items: items)
@@ -105,15 +120,18 @@ final class ExploreStore: ObservableObject {
     }
 
     /// Daha iri çözünürlükte gruplanmış hücreler (uzaktan bakınca binlerce altıgen çizilmesin)
-    func lod(_ res: Int) -> [UInt64: Agg] {
-        if res >= HexGrid.resolution { return cells.mapValues { Agg(count: 1, last: $0.last) } }
-        if let c = lodCache[res] { return c }
+    func lod(_ res: Int, in g: ActivityGroup? = nil) -> [UInt64: Agg] {
+        let group = g ?? layer
+        let src = cells(in: group)
+        if res >= HexGrid.resolution { return src.mapValues { Agg(count: 1, last: $0.last) } }
+        let isShown = group == layer
+        if let c = (isShown ? lodCache[res] : lodCacheOther[res]) { return c }
         var out: [UInt64: Agg] = [:]
-        for (id, v) in cells {
+        for (id, v) in src {
             guard let p = HexGrid.parent(id, resolution: res) else { continue }
             if var a = out[p] { a.count += 1; a.last = max(a.last, v.last); out[p] = a } else { out[p] = Agg(count: 1, last: v.last) }
         }
-        lodCache[res] = out
+        if isShown { lodCache[res] = out } else { lodCacheOther[res] = out }
         return out
     }
 
@@ -132,7 +150,7 @@ final class ExploreStore: ObservableObject {
 
 extension Activity {
     /// Harita paylaşım seçimi. Bu özellikten önce kaydedilmiş aktivitelerde yoktur: "sadece ben" sayılır (yalnızca cihazda).
-    var shareMode: ShareMode { share ?? .personal }
+    var shareMode: ShareMode { ExploreRules.clamp(share ?? .personal, type.kind) }
 }
 
 // MARK: Keşif ekranı
@@ -249,6 +267,7 @@ struct ExploreView: View {
         .background(Theme.bg)
         .onAppear { cam = .userLocation(fallback: store.bounds.map { .region($0) } ?? .automatic); refresh() }
         .onChange(of: store.cells.count) { _, _ in boundaryCache = [:]; refresh() }
+        .onChange(of: store.layer) { _, _ in refresh(); if let b = store.bounds { withAnimation { cam = .region(b) } } }
     }
 
     private var modeSwitch: some View {
@@ -315,11 +334,14 @@ struct ExploreView: View {
                 .padding(.horizontal, 10).frame(height: 26).background(Color.white.opacity(0.08), in: Capsule())
             gearButton
         }
+        if store.hasDrive {
+            PillTabs(selection: $store.layer, options: [(.sport, L("Spor")), (.drive, L("Sürüş"))])
+        }
         if store.cellCount == 0 {
-            Text(store.busy ? L("Rotalar işleniyor…") : L("Henüz keşfedilmiş yer yok. Aktivite kaydedince yürüdüğün yerler burada açılır; her aktivite için haritaya işlensin mi diye seçebilirsin.")).font(.subheadline).foregroundStyle(Theme.text2)
+            Text(store.busy ? L("Rotalar işleniyor…") : L("Henüz keşfedilmiş yer yok. Aktivite kaydedince gittiğin yerler burada açılır; her aktivite için haritaya işlensin mi diye seçebilirsin.")).font(.subheadline).foregroundStyle(Theme.text2)
         } else {
             HStack(spacing: 10) {
-                tile("map", Fmt.num(Units.imperial ? store.areaKm2 * 0.386102 : store.areaKm2, store.areaKm2 < 10 ? 2 : 1) + (Units.imperial ? " mi²" : " km²"), L("Keşfedilen alan"), tint)
+                tile("map", Fmt.num(Units.imperial ? store.areaKm2 * 0.386102 : store.areaKm2, store.areaKm2 < 10 ? 2 : 1) + (Units.imperial ? " mi²" : " km²"), store.layer == .drive ? L("Gidilen alan") : L("Keşfedilen alan"), tint)
                 tile("hexagon.fill", store.cellCount.formatted(.number.locale(AppLang.locale)), L("Hücre"), Color(red: 0.38, green: 0.65, blue: 0.98))
                 tile("flame.fill", "+\(store.newThisWeek)", L("Bu hafta yeni"), Theme.acc)
             }

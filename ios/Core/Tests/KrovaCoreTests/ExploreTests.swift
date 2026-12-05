@@ -34,10 +34,22 @@ final class ExploreTests: XCTestCase {
         }
     }
 
-    func testDrivingKindsNeverCount() {
-        XCTAssertTrue(ExploreEngine.cells(from: line(meters: 1000, speed: 14), kind: .car).isEmpty)
-        XCTAssertTrue(ExploreEngine.cells(from: line(meters: 1000, speed: 14), kind: .motorcycle).isEmpty)
-        for k in [ActivityKind.walk, .run, .hike, .bike] { XCTAssertTrue(ExploreRules.eligible(k)) }
+    func testOnlyOnFootCompetes() {
+        for k in [ActivityKind.walk, .run, .hike] { XCTAssertTrue(ExploreRules.competes(k)) }
+        for k in [ActivityKind.bike, .motorcycle, .car] { XCTAssertFalse(ExploreRules.competes(k)) }
+    }
+
+    func testSharedIsClampedForNonCompetingKinds() {
+        XCTAssertEqual(ExploreRules.clamp(.shared, .bike), .personal)
+        XCTAssertEqual(ExploreRules.clamp(.shared, .car), .personal)
+        XCTAssertEqual(ExploreRules.clamp(.shared, .run), .shared)
+        XCTAssertEqual(ExploreRules.clamp(.off, .bike), .off)
+        XCTAssertEqual(ExploreRules.clamp(.personal, .walk), .personal)
+    }
+
+    func testDrivingBuildsPersonalCells() {
+        XCTAssertFalse(ExploreEngine.cells(from: line(meters: 1000, speed: 14), kind: .car).isEmpty)
+        XCTAssertFalse(ExploreEngine.cells(from: line(meters: 1000, speed: 14), kind: .motorcycle).isEmpty)
     }
 
     func testBadAccuracyPointsAreIgnored() {

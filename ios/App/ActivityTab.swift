@@ -99,6 +99,11 @@ struct TypeIcon: View {
 
 // MARK: Aktivite akışı (ana ekran)
 
+private struct PageScrollKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 struct ActivityTab: View {
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
@@ -108,6 +113,8 @@ struct ActivityTab: View {
     @ObservedObject var health: HealthManager
     @State private var path: [Activity] = []
     @State private var showRecord = false
+    @State private var showManual = false
+    @State private var compactRec = false
     @State private var showSettings = false
     @AppStorage("showSteps") private var showSteps = true
     @AppStorage("goalKcal") private var goalKcal = 300.0
@@ -214,6 +221,32 @@ struct ActivityTab: View {
     }
     private func dayList(_ d: Date) -> [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: d) } }
 
+    /// Yarı saydam kayıt düğmesi: sayfa kaydırılınca yalnızca simgeye küçülür, tek dokunuşla kaydı açar
+    private var recordButton: some View {
+        let idle = act.state == .idle
+        let tint = idle ? Theme.err : act.type.color
+        return HStack {
+            if compactRec { Spacer(minLength: 0) }
+            Button { showRecord = true } label: {
+                HStack(spacing: compactRec ? 0 : 9) {
+                    Image(systemName: idle ? "record.circle.fill" : "waveform.path.ecg").font(.system(size: 22, weight: .semibold)).foregroundStyle(tint)
+                    if !compactRec {
+                        Text(idle ? L("Kayda başla") : LF("Kayda dön · %@", Fmt.dur(act.moving))).monospacedDigit()
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, compactRec ? 0 : 20).frame(width: compactRec ? 54 : nil, height: 54)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
+            }
+            .buttonStyle(.plain).accessibilityLabel(idle ? L("Kayda başla") : L("Kayda dön"))
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 10 + Theme.tabBarSpace)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: compactRec)
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             VStack(alignment: .leading, spacing: 12) {
@@ -234,16 +267,10 @@ struct ActivityTab: View {
             }
             .background(Glow())
             .toolbar(.hidden, for: .navigationBar)   // boş üst çubuk yer kaplamasın; ayar düğmesi başlık satırında
+            .onChange(of: period) { _, _ in compactRec = false }
+            .onChange(of: groupRaw) { _, _ in compactRec = false }
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
-            .overlay(alignment: .bottom) {
-                Button { showRecord = true } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: act.state == .idle ? "record.circle" : "waveform.path.ecg")
-                        Text(act.state == .idle ? L("Kayda başla") : LF("Kayda dön · %@", Fmt.dur(act.moving))).monospacedDigit()
-                    }.font(.headline).foregroundStyle(Theme.onAcc).padding(.horizontal, 28).frame(height: 56)
-                        .background(Theme.acc, in: Capsule()).shadow(color: Theme.acc.opacity(0.45), radius: 16, y: 4)
-                }.padding(.bottom, 10 + Theme.tabBarSpace)
-            }
+            .overlay(alignment: .bottom) { recordButton }
         }
         .fullScreenCover(isPresented: $showRecord) {
             RecordScreen(act: act, health: health) { a in
@@ -252,6 +279,11 @@ struct ActivityTab: View {
             }
         }
         .sheet(isPresented: $showSettings) { ActivitySettings(act: act, health: health).modifier(AppearanceScheme()) }
+        .sheet(isPresented: $showManual) {
+            ManualEntrySheet(act: act) { a in
+                selDay = Calendar.current.startOfDay(for: a.start)
+            }.modifier(AppearanceScheme())
+        }
         .alert(L("Kayıt kaydedilmedi"), isPresented: Binding(get: { act.lastNote != nil }, set: { if !$0 { act.lastNote = nil } })) {
             Button(L("Tamam")) {}
         } message: { Text(act.lastNote ?? "") }
@@ -417,6 +449,10 @@ struct ActivityTab: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(3).background(Theme.card, in: Capsule())
+            Button { showManual = true } label: {
+                Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+                    .frame(width: 38, height: 38).background(Theme.card, in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel(L("Aktivite gir"))
             Button { showSettings = true } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
                     .frame(width: 38, height: 38).background(Theme.card, in: Circle())
@@ -488,6 +524,7 @@ struct ActivityTab: View {
     @ViewBuilder private func pageView(back: Int) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                GeometryReader { g in Color.clear.preference(key: PageScrollKey.self, value: g.frame(in: .named("pageScroll")).minY) }.frame(height: 0)
                 switch period {
                 case .day:
                     let d = dayFor(back)
@@ -519,6 +556,11 @@ struct ActivityTab: View {
                     }
                 }
             }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // kayıt düğmesi ve sekme çubuğu için pay
+        }
+        .coordinateSpace(name: "pageScroll")
+        .onPreferenceChange(PageScrollKey.self) { y in
+            let c = y < -40
+            if c != compactRec { compactRec = c }
         }
         .scrollIndicators(.hidden)
         .mask(VStack(spacing: 0) {
@@ -691,7 +733,12 @@ struct ActivityCard: View {
                 if a.type.pace { StatCell(label: L("Tempo"), value: Fmt.pace(avg), unit: Units.paceUnit, tint: Theme.cPace) }
                 else { StatCell(label: L("Hız"), value: Fmt.num(Units.speed(avg), 1), unit: Units.speedUnit, tint: Theme.cPace) }
             }.padding(.horizontal, 14).padding(.bottom, 12)
-            RouteThumb(act: act, a: a).frame(height: 150)
+            if a.manual == true {
+                Label(L("Elle girildi"), systemImage: "square.and.pencil").font(.caption.weight(.semibold)).foregroundStyle(Theme.text3)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 14)
+            } else {
+                RouteThumb(act: act, a: a).frame(height: 150)
+            }
         }
         .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -718,10 +765,10 @@ struct RecordScreen: View {
 
     /// Haritanın arkasında gösterilecek Keşif katmanı: seçilen paylaşım moduna göre
     private var layerMode: ShareMode {
-        guard ExploreRules.eligible(act.type.kind) else { return .off }
-        return act.state == .idle ? act.nextShare : (act.current?.shareMode ?? act.nextShare)
+        let m = act.state == .idle ? act.nextShare : (act.current?.shareMode ?? act.nextShare)
+        return ExploreRules.clamp(m, act.type.kind)
     }
-    private func updateLayer() { layer.update(region: region, mode: layerMode, store: model.explore, account: model.account) }
+    private func updateLayer() { layer.update(region: region, mode: layerMode, group: act.type.kind.group, store: model.explore, account: model.account) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -866,6 +913,20 @@ struct RecordScreen: View {
         }.buttonStyle(.plain)
     }
 
+    /// Kayıt öncesi seçenek satırı: renkli küçük simge, başlık, kısa açıklama, sağda denetim
+    private func optionRow<C: View>(_ icon: String, _ title: String, _ sub: String, @ViewBuilder _ trailing: () -> C) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(act.type.color)
+                .frame(width: 32, height: 32).background(act.type.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(sub).font(.caption).foregroundStyle(Theme.text2).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }.padding(.vertical, 10)
+    }
+
     private var idlePanel: some View {
         VStack(spacing: 16) {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -876,39 +937,39 @@ struct RecordScreen: View {
                 }.padding(.horizontal, 2)
             }
             Button { act.start() } label: {
-                Text(L("BAŞLA")).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(Theme.onAcc)
-                    .frame(width: 108, height: 108).background(act.type.color, in: Circle())
-                    .overlay(Circle().stroke(act.type.color.opacity(0.35), lineWidth: 9))
-                    .shadow(color: act.type.color.opacity(0.5), radius: 22)
+                Text(L("BAŞLA")).font(.system(size: 19, weight: .bold, design: .rounded)).tracking(0.5).foregroundStyle(Theme.onAcc)
+                    .frame(width: 100, height: 100).background(act.type.color, in: Circle())
+                    .overlay(Circle().stroke(act.type.color.opacity(0.28), lineWidth: 6).padding(-8))
+                    .shadow(color: act.type.color.opacity(0.28), radius: 14, y: 4)
             }.buttonStyle(.plain).padding(.vertical, 6)
             VStack(spacing: 0) {
                 if act.type.kind.supportsAutoPause {
-                    Toggle(L("Otomatik duraklat"), isOn: $act.autoPause).padding(.vertical, 8)
-                    Divider().overlay(Theme.line)
+                    optionRow("pause.circle.fill", L("Otomatik duraklat"), L("Durunca kayıt kendiliğinden bekler")) { Toggle("", isOn: $act.autoPause).labelsHidden() }
+                    Divider().overlay(Theme.line).padding(.leading, 48)
                 }
-                Toggle(L("Her kilometrede sesli bildirim"), isOn: $act.voice).padding(.vertical, 8)
+                optionRow("speaker.wave.2.fill", L("Sesli bildirim"), L("Her kilometrede süre ve tempo söylenir")) { Toggle("", isOn: $act.voice).labelsHidden() }
                 if ExploreRules.eligible(act.type.kind) {
-                    Divider().overlay(Theme.line)
-                    HStack {
-                        Text(L("Keşif haritası"))
-                        Spacer()
+                    Divider().overlay(Theme.line).padding(.leading, 48)
+                    optionRow("hexagon.fill", L("Keşif haritası"), act.type.kind.group == .drive ? L("Gittiğin yerler yalnızca sana görünür") : L("Yürüdüğün yerler haritada açılır")) {
                         Menu {
-                            Picker(L("Keşif haritası"), selection: $act.nextShare) {
-                                if canShare { Text(L("Herkese açık")).tag(ShareMode.shared) }
+                            Picker(L("Keşif haritası"), selection: Binding(get: { layerMode }, set: { act.nextShare = $0 })) {
+                                if canShare && ExploreRules.competes(act.type.kind) { Text(L("Herkese açık")).tag(ShareMode.shared) }
                                 Text(L("Sadece ben")).tag(ShareMode.personal)
                                 Text(L("Kapalı")).tag(ShareMode.off)
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Text(act.nextShare == .off ? L("Kapalı") : act.nextShare == .shared ? L("Herkese açık") : L("Sadece ben"))
+                                Text(layerMode == .off ? L("Kapalı") : layerMode == .shared ? L("Herkese açık") : L("Sadece ben")).lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
-                            }.foregroundStyle(act.nextShare == .off ? Theme.text2 : Theme.acc)
+                            }
+                            .font(.footnote.weight(.semibold)).foregroundStyle(layerMode == .off ? Theme.text2 : Theme.text)
+                            .padding(.horizontal, 11).frame(height: 30).background(Theme.card2, in: Capsule())
                         }
-                    }.padding(.vertical, 8)
+                    }
                 }
             }
-            .tint(act.type.color).foregroundStyle(Theme.text).font(.subheadline)
-            .padding(.horizontal, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .tint(act.type.color)
+            .padding(.horizontal, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             if act.type.kind.group == .drive {
                 // İsteğe bağlı: GoPro ile birlikte kayıt (kamera bağlanır, GPS ile birlikte başlar; sonra videoya eklenir)
                 Button { showGoPro = true } label: {
@@ -999,12 +1060,14 @@ struct ActivityDetail: View {
     @State private var showSettings = false
     @State private var confirmDel = false
     @State private var flyover = false
+    @State private var editManual = false
     @Environment(\.dismiss) private var dismiss
+    private var isManual: Bool { a.manual == true }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                mapHero
+                if isManual { manualHero } else { mapHero }
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
                         TypeIcon(t: a.type, size: 46)
@@ -1017,10 +1080,12 @@ struct ActivityDetail: View {
                     cutNote
                     statsPanel
                     qualityNote
-                    VStack(spacing: 10) {
-                        Button { photo = true } label: { Label(L("Fotoğrafa ekle"), systemImage: "photo") }.buttonStyle(AccButton(height: 52))
-                        Button { videoPick = true } label: { Label(L("Videoya ekle"), systemImage: "film") }.buttonStyle(GhostButton(height: 52))
-                        if coords.count > 1 { Button { flyover = true } label: { Label(L("Flyover videosu"), systemImage: "globe.europe.africa.fill") }.buttonStyle(GhostButton(height: 52)) }
+                    if !isManual {
+                        VStack(spacing: 10) {
+                            Button { photo = true } label: { Label(L("Fotoğrafa ekle"), systemImage: "photo") }.buttonStyle(AccButton(height: 52))
+                            Button { videoPick = true } label: { Label(L("Videoya ekle"), systemImage: "film") }.buttonStyle(GhostButton(height: 52))
+                            if coords.count > 1 { Button { flyover = true } label: { Label(L("Flyover videosu"), systemImage: "globe.europe.africa.fill") }.buttonStyle(GhostButton(height: 52)) }
+                        }
                     }
                     if elev.count > 2 {
                         Panel {
@@ -1043,10 +1108,11 @@ struct ActivityDetail: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    ShareLink(item: act.gpxURL(a)) { Label(L("GPX paylaş"), systemImage: "square.and.arrow.up") }
-                    if ExploreRules.eligible(a.type.kind) {
+                    if isManual { Button { editManual = true } label: { Label(L("Düzenle"), systemImage: "pencil") } }
+                    if !isManual { ShareLink(item: act.gpxURL(a)) { Label(L("GPX paylaş"), systemImage: "square.and.arrow.up") } }
+                    if !isManual {
                         Picker(L("Keşif haritası"), selection: Binding(get: { a.shareMode }, set: { act.setShare(a.id, to: $0) })) {
-                            if canShare || a.shareMode == .shared { Label(L("Herkese açık"), systemImage: "globe").tag(ShareMode.shared) }
+                            if ExploreRules.competes(a.type.kind) && (canShare || a.shareMode == .shared) { Label(L("Herkese açık"), systemImage: "globe").tag(ShareMode.shared) }
                             Label(L("Sadece ben"), systemImage: "map").tag(ShareMode.personal)
                             Label(L("Kapalı"), systemImage: "eye.slash").tag(ShareMode.off)
                         }
@@ -1056,6 +1122,7 @@ struct ActivityDetail: View {
             }
         }
         .task { compute() }
+        .sheet(isPresented: $editManual) { ManualEntrySheet(act: act, editing: a) { _ in }.modifier(AppearanceScheme()) }
         .sheet(isPresented: $photo) { PhotoEditorSheet(gpx: act.gpxText(a), name: a.type.title(a.start), type: a.type.rawValue, steps: steps, kcal: Cal.active(a), lead: a).environmentObject(model) }
         .sheet(isPresented: $videoPick) {
             SourceSheet(a: a, videoOnly: true) { choice in
@@ -1144,11 +1211,13 @@ struct ActivityDetail: View {
                     else if a.type.kind.countsCalories { Button { showSettings = true } label: { StatCell(label: L("Aktif kalori"), value: "—", unit: "kilonu gir", tint: Theme.cKcal, big: true) }.buttonStyle(.plain) }
                     if a.type.pace { StatCell(label: L("Ort. tempo"), value: Fmt.pace(avg), unit: Units.paceUnit, tint: Theme.cPace, big: true) }
                     else { StatCell(label: L("Ort. hız"), value: Fmt.num(Units.speed(avg), 1), unit: Units.speedUnit, tint: Theme.cPace, big: true) }
-                    StatCell(label: a.baro == true ? L("Yükseliş (barometre)") : L("Yükseliş"), value: Fmt.num(Units.elev(a.gain)), unit: Units.elevUnit, tint: Theme.cElev, big: true)
-                    if a.type.pace { StatCell(label: "En iyi tempo", value: Fmt.pace(min(a.maxSpeed, a.type.maxPlausible)), unit: Units.paceUnit, tint: Theme.cMax, big: true) }
-                    else { StatCell(label: L("Maks hız"), value: Fmt.num(Units.speed(min(a.maxSpeed, a.type.maxPlausible))), unit: Units.speedUnit, tint: Theme.cMax, big: true) }
+                    if !isManual {
+                        StatCell(label: a.baro == true ? L("Yükseliş (barometre)") : L("Yükseliş"), value: Fmt.num(Units.elev(a.gain)), unit: Units.elevUnit, tint: Theme.cElev, big: true)
+                        if a.type.pace { StatCell(label: "En iyi tempo", value: Fmt.pace(min(a.maxSpeed, a.type.maxPlausible)), unit: Units.paceUnit, tint: Theme.cMax, big: true) }
+                        else { StatCell(label: L("Maks hız"), value: Fmt.num(Units.speed(min(a.maxSpeed, a.type.maxPlausible))), unit: Units.speedUnit, tint: Theme.cMax, big: true) }
+                    }
                     if let s = steps, s > 0 { StatCell(label: L("Adım"), value: s.formatted(.number.locale(AppLang.locale)), tint: Theme.cSteps, big: true) }
-                    else { StatCell(label: L("Geçen süre"), value: Fmt.dur((a.end ?? a.start).timeIntervalSince(a.start)), big: true) }
+                    else if !isManual { StatCell(label: L("Geçen süre"), value: Fmt.dur((a.end ?? a.start).timeIntervalSince(a.start)), big: true) }
                 }
             }
         }
@@ -1182,7 +1251,23 @@ struct ActivityDetail: View {
         }
     }
 
+    /// Elle girilen aktivitenin üst bölümü: harita yerine sakin bir başlık
+    private var manualHero: some View {
+        ZStack {
+            LinearGradient(colors: [a.type.color.opacity(0.30), a.type.color.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            VStack(spacing: 8) {
+                Image(systemName: a.type.icon).font(.system(size: 40, weight: .semibold)).foregroundStyle(a.type.color)
+                Label(L("Elle girildi"), systemImage: "square.and.pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.text2)
+            }
+        }.frame(height: 170)
+    }
+
     private func compute() {
+        if a.manual == true {
+            // Rota yok; telefon cebindeyken sayılan adım Sağlık'tan alınır
+            if a.type.pace { health.steps(from: a.start, to: a.end ?? Date()) { steps = $0 } }
+            return
+        }
         let pts = act.readPoints(a.id).filter { $0.ha <= 30 }
         guard pts.count > 1 else { return }
         coords = pts.map { CLLocationCoordinate2D(latitude: $0.la, longitude: $0.lo) }

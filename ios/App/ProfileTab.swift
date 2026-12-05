@@ -248,8 +248,8 @@ struct ProfileTab: View {
             }
             .padding(.bottom, 24 + Theme.tabBarSpace)
         }
-        .ignoresSafeArea(edges: .top)
-        .refreshable { await account.loadProfile(); await reloadSocial() }
+        .modifier(QAIgnore(on: !QA.has("-qaNoIgnore")))
+        .modifier(QARefresh(on: !QA.has("-qaNoRefresh")) { await account.loadProfile(); await reloadSocial() })
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $open) { p in
             PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in
@@ -364,8 +364,8 @@ struct ProfileTab: View {
                             }
                         },
                         coverMenu: { photoMenu(cover: true) }, avatarMenu: { photoMenu(cover: false) })
-                .fullBleed(topInset)
-                topBar.padding(.horizontal, 16).padding(.top, topInset + 6)
+                .fullBleed(QA.has("-qaNoTopInset") ? 54 : topInset)
+                topBar.padding(.horizontal, 16).padding(.top, (QA.has("-qaNoTopInset") ? 54 : topInset) + 6)
             }
             HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -587,4 +587,12 @@ struct PostDetail: View {
             }
         }
     }
+}
+
+enum QA { static func has(_ a: String) -> Bool { ProcessInfo.processInfo.arguments.contains(a) } }
+struct QAIgnore: ViewModifier { let on: Bool; func body(content: Content) -> some View { if on { content.ignoresSafeArea(edges: .top) } else { content } } }
+struct QARefresh: ViewModifier {
+    let on: Bool; let action: () async -> Void
+    init(on: Bool, _ action: @escaping () async -> Void) { self.on = on; self.action = action }
+    func body(content: Content) -> some View { if on { content.refreshable { await action() } } else { content } }
 }

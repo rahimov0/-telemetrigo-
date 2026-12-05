@@ -1,0 +1,325 @@
+import SwiftUI
+import MapKit
+import KrovaCore
+
+extension Notification.Name { static let walletChanged = Notification.Name("walletChanged") }
+
+/// Sezon 1 kuralları (sunucu aynısını denetler; burada yalnızca düğme metni ve ön kontrol için)
+enum Season {
+    static let res = 9            // altıgen boyutu: kenar ~174 m (sokak bloğu)
+    static let parentRes = 6      // görünen bölgeyi okumak için üst hücre
+    static let freeCost = 1
+    static let attackCost = 3
+    static let gold = Color(red: 1.0, green: 0.78, blue: 0.24)
+    static func cell(_ c: CLLocationCoordinate2D) -> UInt64? {
+        HexGrid.cell(lat: c.latitude, lon: c.longitude).flatMap { HexGrid.parent($0, resolution: res) }
+    }
+}
+
+private struct TerrHex: Identifiable { let id: UInt64; let coords: [CLLocationCoordinate2D]; let color: Color; let mine: Bool; let shielded: Bool }
+
+/// Keşif: sikkeyle altıgen alma oyunu. Koyulaştırılmış uydu görüntüsü üstünde neon kenarlı altıgenler; yazı yok.
+struct TerritoryView: View {
+    @AppStorage("lang") private var langPref = "auto"
+    @ObservedObject var account: AccountStore
+    @AppStorage("terrHelpSeen") private var helpSeen = false
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 40.99, longitude: 29.03), span: MKCoordinateSpan(latitudeDelta: 0.04, longitudeDelta: 0.04))))
+    @State private var region: MKCoordinateRegion?
+    @State private var cells: [UInt64: AccountStore.TCell] = [:]
+    @State private var owned: [TerrHex] = []
+    @State private var grid: [TerrHex] = []
+    @State private var shapes: [UInt64: [CLLocationCoordinate2D]] = [:]
+    @State private var wallet: AccountStore.Wallet?
+    @State private var selected: UInt64?
+    @State private var busy = false
+    @State private var note: String?
+    @State private var showBoard = false
+    @State private var showHelp = false
+    @State private var loadTask: Task<Void, Never>?
+    private let loc = CLLocationManager()
+
+    private var myColor: Color { account.profile.map { Color(hex: $0.color) } ?? Theme.acc }
+    private var signedIn: Bool { account.signedIn && account.profile != nil }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            map.ignoresSafeArea()
+            hud.padding(.horizontal, 16).padding(.top, 8)
+            VStack { Spacer(); bottom.padding(.horizontal, 16).padding(.bottom, Theme.tabBarSpace + 10) }
+        }
+        .task { loc.requestWhenInUseAuthorization(); await refreshWallet(); if !helpSeen { showHelp = true } }
+        .onReceive(NotificationCenter.default.publisher(for: .walletChanged)) { _ in Task { await refreshWallet() } }
+        .sheet(isPresented: $showHelp, onDismiss: { helpSeen = true }) { TerritoryHelp().presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }
+        .sheet(isPresented: $showBoard) { TerritoryBoard(account: account).presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }
+    }
+
+    // MARK: Harita
+    private var map: some View {
+        MapReader { proxy in
+            Map(position: $camera, bounds: MapCameraBounds(minimumDistance: 700, maximumDistance: 28_000), interactionModes: [.pan, .zoom]) {
+                if let r = region {
+                    // uydu görüntüsünü koyulaştır: altıgenler parlasın
+                    MapPolygon(coordinates: shade(r)).foregroundStyle(Color.black.opacity(0.52))
+                }
+                ForEach(grid) { h in
+                    MapPolygon(coordinates: h.coords).foregroundStyle(Color.white.opacity(0.015)).stroke(Color.white.opacity(0.13), lineWidth: 0.6)
+                }
+                ForEach(owned) { h in
+                    MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.shielded ? 0.30 : 0.18)).stroke(h.color.opacity(0.28), lineWidth: 7)
+                    MapPolyline(coordinates: h.coords + [h.coords[0]]).stroke(h.color, style: StrokeStyle(lineWidth: h.mine ? 2.2 : 1.6, lineCap: .round, lineJoin: .round))
+                }
+                if let s = selected, let c = shapes[s] ?? shape(s) {
+                    MapPolyline(coordinates: c + [c[0]]).stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                }
+                UserAnnotation()
+            }
+            .mapStyle(.imagery(elevation: .flat))
+            .mapControls { }
+            .onMapCameraChange(frequency: .onEnd) { ctx in region = ctx.region; reload() }
+            .onTapGesture { p in
+                guard let c = proxy.convert(p, from: .local), let id = Season.cell(c) else { return }
+                withAnimation(.easeOut(duration: 0.15)) { selected = selected == id ? nil : id; note = nil }
+            }
+        }
+    }
+
+    private func shade(_ r: MKCoordinateRegion) -> [CLLocationCoordinate2D] {
+        let la = r.span.latitudeDelta * 3, lo = r.span.longitudeDelta * 3, c = r.center
+        return [CLLocationCoordinate2D(latitude: c.latitude - la, longitude: c.longitude - lo), CLLocationCoordinate2D(latitude: c.latitude - la, longitude: c.longitude + lo),
+                CLLocationCoordinate2D(latitude: c.latitude + la, longitude: c.longitude + lo), CLLocationCoordinate2D(latitude: c.latitude + la, longitude: c.longitude - lo)]
+    }
+    private func shape(_ id: UInt64) -> [CLLocationCoordinate2D]? {
+        let s = HexGrid.boundary(id).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        return s.count > 2 ? s : nil
+    }
+    private func cachedShape(_ id: UInt64) -> [CLLocationCoordinate2D] {
+        if let s = shapes[id] { return s }
+        let s = shape(id) ?? []; shapes[id] = s; return s
+    }
+
+    /// Görünen bölge: üst hücreleri bul, altıgenleri sunucudan oku; yakınken boş ızgarayı da çiz
+    private func reload() {
+        guard let r = region else { return }
+        rebuildGrid(r)
+        var parents = Set<UInt64>()
+        for i in 0...7 { for j in 0...7 {
+            let c = CLLocationCoordinate2D(latitude: r.center.latitude + (Double(i) / 7 - 0.5) * r.span.latitudeDelta * 1.3,
+                                           longitude: r.center.longitude + (Double(j) / 7 - 0.5) * r.span.longitudeDelta * 1.3)
+            if let p = HexGrid.cell(lat: c.latitude, lon: c.longitude).flatMap({ HexGrid.parent($0, resolution: Season.parentRes) }) { parents.insert(p) }
+        } }
+        loadTask?.cancel()
+        loadTask = Task {
+            let list: [AccountStore.TCell]?
+            if QA.has("-qaTerritory") { list = qaCells(r) } else if signedIn { list = await account.territoryCells(parents: Array(parents)) } else { list = [] }
+            guard !Task.isCancelled, let list else { return }
+            cells = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            rebuildOwned()
+        }
+    }
+    private func rebuildOwned() {
+        owned = cells.values.compactMap { c in
+            let s = cachedShape(c.id); guard s.count > 2 else { return nil }
+            return TerrHex(id: c.id, coords: s, color: c.mine ? myColor : Color(hex: c.color), mine: c.mine, shielded: c.shielded)
+        }
+    }
+    private func rebuildGrid(_ r: MKCoordinateRegion) {
+        guard r.span.latitudeDelta < 0.045, let center = Season.cell(r.center) else { grid = []; return }
+        let radius = min(13, Int(r.span.latitudeDelta * 111_000 / 2 / 300) + 2)
+        grid = HexGrid.disk(center, radius: radius).compactMap { id in
+            let s = cachedShape(id); return s.count > 2 ? TerrHex(id: id, coords: s, color: .white, mine: false, shielded: false) : nil
+        }
+    }
+
+    // MARK: Üst bilgi
+    private var hud: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(Season.gold).frame(width: 22, height: 22).shadow(color: Season.gold.opacity(0.7), radius: 6)
+                    Image(systemName: "hexagon.fill").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.black.opacity(0.65))
+                }
+                Text(wallet.map { "\($0.balance)" } ?? "–").font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(.white)
+                Text(L("sikke")).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+            }
+            .padding(.horizontal, 12).frame(height: 40).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Season.gold.opacity(0.35), lineWidth: 1))
+            HStack(spacing: 6) {
+                Image(systemName: "hexagon.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(myColor).shadow(color: myColor, radius: 5)
+                Text(wallet.map { "\($0.cells)" } ?? "–").font(.headline.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+            }
+            .padding(.horizontal, 12).frame(height: 40).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            Spacer()
+            glass("trophy.fill") { showBoard = true }.accessibilityLabel(L("Sıralama"))
+            glass("questionmark") { showHelp = true }.accessibilityLabel(L("Nasıl oynanır"))
+        }
+        .environment(\.colorScheme, .dark)
+    }
+    private func glass(_ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle()).overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        }.buttonStyle(.plain)
+    }
+
+    // MARK: Alt kart
+    @ViewBuilder private var bottom: some View {
+        if !signedIn && !QA.has("-qaTerritory") {
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L("Oynamak için hesap aç")).font(.headline).foregroundStyle(.white)
+                    Text(L("Profil sekmesinden Apple ile giriş yap. Yürüdüğün, koştuğun her km sana sikke kazandırır.")).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                }
+            }
+        } else if let s = selected {
+            selectedCard(s)
+        }
+    }
+
+    private func selectedCard(_ id: UInt64) -> some View {
+        let c = cells[id]
+        let mine = c?.mine == true
+        let hasNeighbor = HexGrid.neighbors(id).contains { cells[$0]?.mine == true }
+        let first = (wallet?.cells ?? 0) == 0
+        let cost = c == nil ? Season.freeCost : Season.attackCost
+        let enough = (wallet?.balance ?? 0) >= cost
+        let reason: String? = mine ? nil
+            : c?.shielded == true ? LF("Kalkanlı · %@ sonra alınabilir", remaining(c?.shieldUntil))
+            : (!first && !hasNeighbor) ? L("Yalnızca kendi alanına komşu altıgenleri alabilirsin")
+            : !enough ? LF("Yetersiz sikke · %d gerekli", cost) : nil
+        return card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: "hexagon.fill").font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(c.map { $0.mine ? myColor : Color(hex: $0.color) } ?? .white.opacity(0.35))
+                        .shadow(color: c.map { $0.mine ? myColor : Color(hex: $0.color) } ?? .clear, radius: 6)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mine ? L("Senin alanın") : c.map { $0.name.isEmpty ? L("Anonim oyuncu") : $0.name } ?? L("Boş altıgen")).font(.headline).foregroundStyle(.white)
+                        Text(c.map { $0.shielded ? LF("Kalkan · %@", remaining($0.shieldUntil)) : L("Kalkan yok") } ?? (first ? L("İlk altıgenini istediğin yere koyabilirsin") : L("Sahibi yok"))).font(.caption).foregroundStyle(.white.opacity(0.7))
+                    }
+                    Spacer()
+                    Button { withAnimation { selected = nil } } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 28, height: 28).background(Color.white.opacity(0.1), in: Circle()) }.buttonStyle(.plain)
+                }
+                if !mine {
+                    Button { Task { await claim(id) } } label: {
+                        HStack(spacing: 8) {
+                            if busy { ProgressView().tint(.black) }
+                            Text(c == nil ? L("Al") : L("Saldır ve al")).font(.headline)
+                            Spacer()
+                            HStack(spacing: 4) { Circle().fill(Color.black.opacity(0.7)).frame(width: 8, height: 8); Text("\(cost)").font(.headline.weight(.heavy)).monospacedDigit() }
+                        }
+                        .foregroundStyle(.black).padding(.horizontal, 18).frame(height: 50)
+                        .background(reason == nil ? Season.gold : Color.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: reason == nil ? Season.gold.opacity(0.55) : .clear, radius: 12)
+                    }.buttonStyle(.plain).disabled(reason != nil || busy)
+                }
+                if let t = note ?? reason { Text(t).font(.footnote).foregroundStyle(.white.opacity(0.75)) }
+            }
+        }
+    }
+
+    private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        c().padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .environment(\.colorScheme, .dark)
+    }
+
+    private func remaining(_ d: Date?) -> String {
+        guard let d else { return "" }
+        let s = max(0, Int(d.timeIntervalSinceNow)), h = s / 3600, m = (s % 3600) / 60
+        return h > 0 ? LF("%d sa %d dk", h, m) : LF("%d dk", max(1, m))
+    }
+
+    // MARK: İşlemler
+    private func refreshWallet() async {
+        if QA.has("-qaTerritory") { wallet = AccountStore.Wallet(earned: 14, spent: 5, balance: 9, cells: 5, km: 14.3); return }
+        guard signedIn else { wallet = nil; return }
+        if let w = await account.wallet() { wallet = w }
+    }
+    private func claim(_ id: UInt64) async {
+        busy = true; defer { busy = false }
+        guard let r = await account.claim(id) else { note = L("Bağlantı yok"); return }
+        if r.ok == true {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            note = r.took == true ? L("Alan senin! 24 saat kalkanlı.") : L("Altıgen senin! 24 saat kalkanlı.")
+            await refreshWallet(); reload()
+        } else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            switch r.error {
+            case "own": note = L("Bu altıgen zaten senin")
+            case "shield": note = L("Bu altıgen kalkanlı, şimdi alınamaz")
+            case "coins": note = LF("Yetersiz sikke · %d gerekli", r.cost ?? Season.freeCost)
+            case "adjacent": note = L("Yalnızca kendi alanına komşu altıgenleri alabilirsin")
+            default: note = L("Alınamadı. Tekrar dene.")
+            }
+            reload()
+        }
+    }
+
+    /// QA (yalnızca simülatör): örnek sahipli altıgenler
+    private func qaCells(_ r: MKCoordinateRegion) -> [AccountStore.TCell] {
+        guard let c = Season.cell(r.center) else { return [] }
+        let ring = HexGrid.disk(c, radius: 2)
+        let future = ISO8601DateFormatter().string(from: Date().addingTimeInterval(9 * 3600))
+        let past = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-60))
+        return ring.enumerated().compactMap { i, id in
+            guard i % 3 != 2 else { return nil }
+            let mine = i < 5
+            return AccountStore.TCell(cell: String(Int64(bitPattern: id)), owner: mine ? "me" : "x", name: mine ? "Sen" : "Ayşe", color: mine ? "#F97316" : "#22D3EE", shield_until: i % 2 == 0 ? future : past, mine: mine)
+        }
+    }
+}
+
+private struct TerritoryHelp: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(L("Nasıl oynanır")).font(.title2.weight(.bold)).foregroundStyle(Theme.text).padding(.top, 24)
+                row("figure.run", L("Hareket et, sikke kazan"), L("GPS ile kaydettiğin yürüyüş, koşu ve tırmanışta her km 1 sikke, bisiklette 2 km 1 sikke. Elle girilen aktiviteler ve sürüşler sikke vermez."))
+                row("hexagon.fill", L("Altıgen al"), L("İlk altıgenini haritada istediğin yere koy. Sonra yalnızca kendi alanına komşu altıgenleri alabilirsin. Boş altıgen 1 sikke."))
+                row("shield.fill", L("24 saat kalkan"), L("Aldığın altıgen 24 saat kimse tarafından alınamaz."))
+                row("bolt.fill", L("Saldır"), L("Kalkanı biten bir altıgeni 3 sikkeyle alabilirsin. Kendi alanını da başkaları böyle alabilir."))
+                row("trophy.fill", L("Sıralama"), L("En çok altıgeni olan zirvede. Günde en çok 80 sikke kazanılır."))
+            }.padding(.horizontal, 20).padding(.bottom, 30)
+        }.background(Theme.bg.ignoresSafeArea())
+    }
+    private func row(_ icon: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(Season.gold).frame(width: 40, height: 40).background(Season.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).foregroundStyle(Theme.text)
+                Text(text).font(.subheadline).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+private struct TerritoryBoard: View {
+    @ObservedObject var account: AccountStore
+    @State private var rows: [AccountStore.BoardRow] = []
+    @State private var loaded = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("Sıralama")).font(.title2.weight(.bold)).foregroundStyle(Theme.text).padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
+            if loaded && rows.isEmpty {
+                Text(L("Henüz kimse altıgen almadı. İlk sen ol!")).font(.subheadline).foregroundStyle(Theme.text2).padding(20)
+            }
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                        HStack(spacing: 12) {
+                            Text("\(i + 1)").font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(i < 3 ? Season.gold : Theme.text3).frame(width: 28)
+                            Image(systemName: "hexagon.fill").foregroundStyle(Color(hex: r.color)).shadow(color: Color(hex: r.color).opacity(0.6), radius: 4)
+                            Text(r.me ? L("Sen") : (r.name.isEmpty ? L("Anonim oyuncu") : r.name)).font(.body.weight(r.me ? .bold : .regular)).foregroundStyle(Theme.text).lineLimit(1)
+                            Spacer()
+                            Text("\(r.cells)").font(.headline).monospacedDigit().foregroundStyle(Theme.text)
+                        }
+                        .padding(.horizontal, 14).frame(height: 52)
+                        .background(r.me ? Theme.card2 : Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                }.padding(.horizontal, 16)
+            }
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .task { rows = await account.territoryBoard(); loaded = true }
+    }
+}

@@ -853,6 +853,31 @@ extension AccountStore {
         return out
     }
 
+    // MARK: Sezon 1 — sikke ve altıgen alma
+    struct Wallet: Decodable { let earned: Int; let spent: Int; let balance: Int; let cells: Int; let km: Double }
+    struct TCell: Decodable { let cell: String; let owner: String; let name: String; let color: String; let shield_until: String; let mine: Bool
+        var id: UInt64 { UInt64(bitPattern: Int64(cell) ?? 0) }
+        var shieldUntil: Date? { isoDate(shield_until) }
+        var shielded: Bool { (shieldUntil ?? .distantPast) > Date() }
+    }
+    struct BoardRow: Decodable, Identifiable { let user_id: String; let name: String; let color: String; let cells: Int; let me: Bool; var id: String { user_id } }
+    struct ClaimResult: Decodable { let ok: Bool?; let error: String?; let balance: Int?; let cost: Int?; let until: String?; let took: Bool? }
+
+    func wallet() async -> Wallet? { await call("rest/v1/rpc/my_wallet", [:], as: [Wallet].self)?.first }
+    func territoryCells(parents: [UInt64]) async -> [TCell]? {
+        await call("rest/v1/rpc/territory_cells", ["parents": parents.prefix(120).map { String(Int64(bitPattern: $0)) }], as: [TCell].self)
+    }
+    func territoryBoard() async -> [BoardRow] { await call("rest/v1/rpc/territory_board", [:], as: [BoardRow].self) ?? [] }
+    /// Altıgen al: kurallar (sikke, kalkan, komşuluk) sunucuda denetlenir
+    func claim(_ cell: UInt64) async -> ClaimResult? {
+        await call("functions/v1/territory", ["action": "claim", "cell": String(cell, radix: 16)], as: ClaimResult.self)
+    }
+    /// Bir GPS aktivitesinin km'sini sikkeye çevirtir (sunucu rotayı doğrular; aynı aktivite iki kez sayılmaz)
+    func award(id: String, kind: String, points: [[Double]]) async -> Bool {
+        struct R: Decodable { let ok: Bool? }
+        return await call("functions/v1/territory", ["action": "award", "activity_id": id, "kind": kind, "points": points], as: R.self)?.ok == true
+    }
+
     func signMedia(_ paths: [String]) async -> [String: URL] { await signedURLs(paths, bucket: "profile-media") }
 
     @discardableResult func uploadAvatar(_ jpeg: Data) async -> Bool {

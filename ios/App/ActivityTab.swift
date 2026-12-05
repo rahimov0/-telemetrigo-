@@ -765,7 +765,7 @@ struct ActivityCard: View {
 
 struct RecordScreen: View {
     @AppStorage("canShare") private var canShare = false
-    @AppStorage("exploreOn") private var exploreOn = false
+    @AppStorage("legacyShared") private var exploreOn = false   // eski ortak Keşif haritası (Sezon 1 ile kapandı)
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
@@ -1057,7 +1057,7 @@ struct Split: Identifiable { let id: Int; let len: Double; let time: Double; let
 
 struct ActivityDetail: View {
     @AppStorage("canShare") private var canShare = false
-    @AppStorage("exploreOn") private var exploreOn = false
+    @AppStorage("legacyShared") private var exploreOn = false   // eski ortak Keşif haritası (Sezon 1 ile kapandı)
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel

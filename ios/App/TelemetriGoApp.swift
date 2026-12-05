@@ -58,7 +58,7 @@ final class AppModel: ObservableObject {
     @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
     @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
     /// Keşif (ortak harita) sekmesi açık mı: sunucudaki app_config'ten gelir, son değer cihazda saklanır
-    @Published var exploreOn = UserDefaults.standard.bool(forKey: "exploreOn") {
+    @Published var exploreOn = UserDefaults.standard.bool(forKey: "exploreOn") || QA.has("-qaExplore") {
         didSet { UserDefaults.standard.set(exploreOn, forKey: "exploreOn"); if !exploreOn && tab == 1 { tab = 0 } }
     }
 
@@ -71,7 +71,7 @@ final class AppModel: ObservableObject {
             struct Row: Decodable { let key: String; let value: Bool? }
             guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300,
                   let rows = try? JSONDecoder().decode([Row].self, from: d) else { return }
-            if let v = rows.first(where: { $0.key == "explore_enabled" })?.value { exploreOn = v }
+            if let v = rows.first(where: { $0.key == "explore_enabled" })?.value { exploreOn = v || QA.has("-qaExplore") }
         }
     }
 
@@ -111,7 +111,7 @@ final class AppModel: ObservableObject {
         Publishers.CombineLatest(explore.$sharedRevision, profilePub)
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
             .sink { [weak self] _, _ in
-                guard let self, self.exploreOn else { return }
+                guard let self, UserDefaults.standard.bool(forKey: "legacyShared") else { return }   // eski ortak harita (Sezon 1 öncesi) kapalı
                 let acts = self.explore.sharedActivities
                 Task { await self.account.syncShared(acts) }
             }.store(in: &bag)
@@ -123,7 +123,37 @@ final class AppModel: ObservableObject {
                 let cells = self.explore.followerCells()
                 Task { await self.account.syncPersonal(cells) }
             }.store(in: &bag)
+        // Sikke: biten GPS spor aktiviteleri sunucuya gönderilir (sunucu km'yi doğrular, aynı aktiviteyi iki kez saymaz)
+        Publishers.CombineLatest(activity.$activities, profilePub)
+            .debounce(for: .seconds(3), scheduler: DispatchQueue.main)
+            .sink { [weak self] _, _ in self?.awardCoins() }.store(in: &bag)
         loadConfig()
+    }
+
+    private var coinBusy = false
+    /// Sezon 1 başlangıcı (2026-11-29): öncesindeki aktiviteler sikke vermez
+    static let seasonStart = Date(timeIntervalSince1970: 1_795_910_400)
+    func awardCoins() {
+        guard account.signedIn, account.profile != nil, !coinBusy else { return }
+        var done = Set(UserDefaults.standard.stringArray(forKey: "coinDone") ?? [])
+        let todo = activity.activities.filter { a in
+            a.end != nil && a.manual != true && a.start >= Self.seasonStart && !done.contains(a.id)
+                && [.walk, .run, .hike, .bike].contains(a.type.kind)
+        }
+        guard !todo.isEmpty else { return }
+        coinBusy = true
+        Task { @MainActor in
+            defer { coinBusy = false }
+            for a in todo.prefix(20) {
+                // En az 3 sn aralıklı noktalar (rota biçimi korunur, istek küçük kalır)
+                var pts: [[Double]] = [], last = -1.0
+                for p in activity.readPoints(a.id) where p.t - last >= 3 { pts.append([p.t, p.la, p.lo]); last = p.t }
+                if await account.award(id: a.id, kind: a.type.kind.rawValue, points: pts) {
+                    done.insert(a.id); UserDefaults.standard.set(Array(done), forKey: "coinDone")
+                }
+            }
+            NotificationCenter.default.post(name: .walletChanged, object: nil)
+        }
     }
 
     func refreshSocialBadge() {
@@ -184,7 +214,7 @@ struct RootView: View {
         // `Theme.tabBarSpace` ile verir. Keşif haritası yalnızca açıkken kurulur (gizliyken harita çalışmasın).
         ZStack {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { if model.tab == 1 && model.exploreOn { ExploreView(store: model.explore, account: model.account).environment(\.colorScheme, .dark) } }
+            page(1) { if model.tab == 1 && model.exploreOn { TerritoryView(account: model.account).environment(\.colorScheme, .dark) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
         }
         .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge, shown: model.exploreOn ? [0, 1, 2] : [0, 2]).environment(\.colorScheme, model.tab == 1 ? .dark : scheme) }   // harita her zaman koyu: çubuk da okunur kalsın

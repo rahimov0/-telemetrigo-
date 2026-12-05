@@ -160,14 +160,17 @@ final class ProfileStore: ObservableObject {
     func setAvatar(_ img: UIImage) {
         try? img.jpegData(compressionQuality: 0.85)?.write(to: avatarURL, options: .atomic)
         avatar = img
+        UserDefaults.standard.set(false, forKey: "avatarRemoved")
     }
     /// Kırpılmış (geniş) kapak fotoğrafı
     func setCover(_ img: UIImage) {
         try? img.jpegData(compressionQuality: 0.8)?.write(to: coverURL, options: .atomic)
         cover = img
+        UserDefaults.standard.set(false, forKey: "coverRemoved")
     }
-    func removeAvatar() { try? FileManager.default.removeItem(at: avatarURL); avatar = nil }
-    func removeCover() { try? FileManager.default.removeItem(at: coverURL); cover = nil }
+    /// Kaldırılınca sunucudaki kopya eşitlemede silinir; o ana dek uzaktaki eski görsel gösterilmesin diye işaret tutulur
+    func removeAvatar() { try? FileManager.default.removeItem(at: avatarURL); avatar = nil; UserDefaults.standard.set(true, forKey: "avatarRemoved") }
+    func removeCover() { try? FileManager.default.removeItem(at: coverURL); cover = nil; UserDefaults.standard.set(true, forKey: "coverRemoved") }
 
     private func save() {
         let e = JSONEncoder(); e.dateEncodingStrategy = .millisecondsSince1970
@@ -211,6 +214,8 @@ struct ProfileTab: View {
     @State private var sum: PlayerSummary?
     @State private var pending = 0
     @AppStorage("profFilter") private var filter = "all"   // all · sport · drive
+    @AppStorage("avatarRemoved") private var avatarRemoved = false
+    @AppStorage("coverRemoved") private var coverRemoved = false
 
     private var hasDrive: Bool { store.posts.contains { ActType(rawValue: $0.type)?.kind.group == .drive } }
     private var hasSport: Bool { store.posts.contains { ActType(rawValue: $0.type)?.kind.group != .drive } }
@@ -255,7 +260,7 @@ struct ProfileTab: View {
         }
         .task(id: account.profile?.id) { await reloadSocial() }
         .fullScreenCover(isPresented: $showAvatar) {
-            AvatarViewer(uid: account.userIdValue, local: store.avatar, name: account.profile?.display_name ?? store.name, color: account.profile?.color ?? "#3A3A3C", pick: $pick)
+            AvatarViewer(uid: avatarRemoved ? nil : account.userIdValue, local: store.avatar, name: account.profile?.display_name ?? store.name, color: account.profile?.color ?? "#3A3A3C", pick: $pick)
                 .modifier(AppearanceScheme())
         }
         .alert(L("Adını düzenle"), isPresented: $askName) {
@@ -331,7 +336,7 @@ struct ProfileTab: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ProfileHero(cover: store.cover, avatar: store.avatar, name: displayName, color: account.profile?.color ?? "#6B7280",
+            ProfileHero(cover: store.cover, coverUID: coverRemoved ? nil : account.userIdValue, avatar: store.avatar, avatarUID: avatarRemoved ? nil : account.userIdValue, name: displayName, color: account.profile?.color ?? "#6B7280",
                         onAvatarTap: { showAvatar = true },
                         stats: {
                             HStack(spacing: 0) {

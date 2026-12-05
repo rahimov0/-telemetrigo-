@@ -60,11 +60,13 @@ final class ExploreStore: ObservableObject {
     func sync(_ acts: [Activity], read: @escaping @Sendable (String) -> [TrackPoint]) {
         let wanted = acts.filter { $0.end != nil && ExploreRules.eligible($0.type.kind) && $0.shareMode.countsForExplore }
         let ids = Set(wanted.map(\.id))
-        groupOf = Dictionary(uniqueKeysWithValues: wanted.map { ($0.id, $0.type.kind.group) })
+        let newGroups = Dictionary(uniqueKeysWithValues: wanted.map { ($0.id, $0.type.kind.group) })
+        let groupsChanged = newGroups != groupOf
+        groupOf = newGroups
         // Yalnızca yürüyerek yapılanlar ortak haritaya gider (shareMode bisiklet ve sürüşte "herkese açık"ı zaten kişisele indirir)
         let newShared = Set(wanted.filter { $0.shareMode == .shared && ExploreRules.competes($0.type.kind) }.map(\.id))
         if newShared != sharedIDs { sharedIDs = newShared; sharedRevision += 1 }
-        var changed = false
+        var changed = groupsChanged
         for k in Array(items.keys) where !ids.contains(k) { items[k] = nil; changed = true }
         let missing = wanted.filter { items[$0.id] == nil && !inFlight.contains($0.id) }
         if changed { rebuild(); save() }

@@ -76,5 +76,16 @@ def apply():
         else: print("build bulunamadı", ch["buildVersion"])
     read()
 
+def cancel_review():
+    """İncelemedeki gönderimi geri çeker (kullanıcı onayıyla)."""
+    subs = get("/v1/reviewSubmissions", **{"filter[app]": APP_ID, "limit": 10})["data"]
+    for s in subs:
+        st = s["attributes"].get("state")
+        print("submission", s["id"], st)
+        if st in ("WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES"):
+            patch(f"/v1/reviewSubmissions/{s['id']}", {"data": {"type": "reviewSubmissions", "id": s["id"], "attributes": {"canceled": True}}})
+    time.sleep(5)
+    read()
+
 os.makedirs("out", exist_ok=True)
-{"read": read, "apply": apply}[sys.argv[1]]()
+{"read": read, "apply": apply, "cancel": cancel_review}[sys.argv[1]]()

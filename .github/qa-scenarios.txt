@@ -1,1 +1,3 @@
-giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaWaterDump|12
+giris_arena|-qaLogin -qaExplore -qaTab 1 -qaNoHelp|10
+giris_akis|-qaLogin -qaExplore -qaTab 3|10
+ozet|-qaExplore -qaTab 0|0

@@ -747,6 +747,8 @@ extension AccountStore {
     func myStats() async -> MyStats? { await rpc("rest/v1/rpc/my_stats", [:], as: [MyStats].self)?.first }
     func leaderboard(friends: Bool) async -> [BoardRow] { await rpc("rest/v1/rpc/leaderboard", ["scope": friends ? "friends" : "all"], as: [BoardRow].self) ?? [] }
     func feed() async -> [FeedItem] { await rpc("rest/v1/rpc/feed", [:], as: [FeedItem].self) ?? [] }
+    /// Diğer dosyalardan sunucu fonksiyonu çağırmak için (nil: ağ/izin hatası)
+    func rpcCall<T: Decodable>(_ path: String, _ body: [String: Any], as t: T.Type) async -> T? { await rpc(path, body, as: t) }
     private func rpc<T: Decodable>(_ path: String, _ body: [String: Any], as: T.Type) async -> T? {
         guard let tok = await validToken() else { return nil }
         var req = URLRequest(url: Backend.url.appendingPathComponent(path)); req.httpMethod = "POST"

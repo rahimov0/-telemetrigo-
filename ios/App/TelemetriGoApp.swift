@@ -55,6 +55,7 @@ final class AppModel: ObservableObject {
     @Published var pendingGpx: (name: String, text: String)?
     @Published var busy = false
     @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
+    @Published var feedLoaded = false        // Akış bir kez açılınca canlı kalır (sekme geçişinde yeniden kurulmasın)
     @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
     /// Keşif (ortak harita) sekmesi açık mı: sunucudaki app_config'ten gelir, son değer cihazda saklanır
     @Published var exploreOn = UserDefaults.standard.bool(forKey: "exploreOn") || QA.has("-qaExplore") {
@@ -194,8 +195,9 @@ struct RootView: View {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
             page(1) { if model.tab == 1 && model.exploreOn { TerritoryView(account: model.account) } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
+            page(3) { if model.tab == 3 || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge, shown: model.exploreOn ? [0, 1, 2] : [0, 2]).environment(\.colorScheme, scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge, shown: model.exploreOn ? [0, 1, 3, 2] : [0, 3, 2]).environment(\.colorScheme, scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())
@@ -214,7 +216,7 @@ struct FloatingTabBar: View {
     var badge = 0
     var shown: [Int] = [0, 1, 2]
     @AppStorage("lang") private var langPref = "auto"
-    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Keşif"), "map.fill"), (L("Profil"), "person.crop.circle.fill")] }
+    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Arena"), "hexagon.fill"), (L("Profil"), "person.crop.circle.fill"), (L("Akış"), "rectangle.stack.fill")] }
     var body: some View {
         HStack(spacing: 4) {
             ForEach(shown, id: \.self) { i in
@@ -239,6 +241,6 @@ struct FloatingTabBar: View {
         .padding(5)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-        .padding(.horizontal, shown.count == 2 ? 70 : 40).padding(.top, 6).padding(.bottom, 4)
+        .padding(.horizontal, shown.count <= 3 ? 40 : 24).padding(.top, 6).padding(.bottom, 4)
     }
 }

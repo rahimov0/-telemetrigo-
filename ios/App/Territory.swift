@@ -30,22 +30,25 @@ final class WaterMask {
         // ekranın biraz dışını da kapsa: kenardaki altıgenler de denetlensin
         o.region = MKCoordinateRegion(center: r.center, span: MKCoordinateSpan(latitudeDelta: r.span.latitudeDelta * 1.5, longitudeDelta: r.span.longitudeDelta * 1.5))
         o.size = CGSize(width: 360, height: max(200, min(900, 360 * r.span.latitudeDelta / max(r.span.longitudeDelta, 0.0001) * 1.3)))
-        o.scale = 1
         o.mapType = .standard
         o.pointOfInterestFilter = .excludingAll
         o.showsBuildings = false
-        o.traitCollection = UITraitCollection(userInterfaceStyle: .light)
+        o.traitCollection = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .light), UITraitCollection(displayScale: 1)])
         task?.cancel()
         let sn = MKMapSnapshotter(options: o); task = sn
         guard let shot = try? await sn.start(), let cg = shot.image.cgImage else { return }
         let W = cg.width, H = cg.height
-        var buf = [UInt8](repeating: 0, count: W * H * 4)
-        let ok = buf.withUnsafeMutableBytes { raw -> Bool in
-            guard let ctx = CGContext(data: raw.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: W, height: H)); return true
-        }
-        guard ok else { return }
+        // Piksel çözme ana iş parçacığını meşgul etmesin
+        let decoded: [UInt8]? = await Task.detached(priority: .utility) {
+            var buf = [UInt8](repeating: 0, count: W * H * 4)
+            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+                guard let ctx = CGContext(data: raw.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: W, height: H)); return true
+            }
+            return ok ? buf : nil
+        }.value
+        guard let buf = decoded else { return }
         snap = shot; px = buf; w = W; h = H
         if QA.has("-qaWaterDump"), let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
             // QA: maskenin gördüğü görüntü ve su oranı
@@ -88,9 +91,11 @@ final class WaterMask {
     }
 }
 
+final class ShapeCache { var map: [UInt64: [CLLocationCoordinate2D]] = [:] }
+
 private struct TerrHex: Identifiable { let id: UInt64; let coords: [CLLocationCoordinate2D]; let color: Color; let mine: Bool; let shielded: Bool }
 
-/// Keşif: sikkeyle altıgen alma oyunu. Koyulaştırılmış uydu görüntüsü üstünde neon kenarlı altıgenler; yazı yok.
+/// Arena: sikkeyle altıgen alma oyunu. Sade beyaz harita üstünde parlak kenarlı altıgenler.
 struct TerritoryView: View {
     @AppStorage("lang") private var langPref = "auto"
     @ObservedObject var account: AccountStore
@@ -100,7 +105,7 @@ struct TerritoryView: View {
     @State private var cells: [UInt64: AccountStore.TCell] = [:]
     @State private var owned: [TerrHex] = []
     @State private var grid: [TerrHex] = []
-    @State private var shapes: [UInt64: [CLLocationCoordinate2D]] = [:]
+    @State private var shapes = ShapeCache()   // gözlenmeyen önbellek: doldurulurken ekranı yeniden çizdirmez
     @State private var wallet: AccountStore.Wallet?
     @State private var selected: UInt64?
     @State private var busy = false
@@ -139,7 +144,7 @@ struct TerritoryView: View {
                     MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.shielded ? 0.42 : 0.28)).stroke(h.color.opacity(0.30), lineWidth: 8)
                     MapPolyline(coordinates: h.coords + [h.coords[0]]).stroke(h.color, style: StrokeStyle(lineWidth: h.mine ? 2.6 : 2, lineCap: .round, lineJoin: .round))
                 }
-                if let s = selected, let c = shapes[s] ?? shape(s) {
+                if let s = selected, let c = shapes.map[s] ?? shape(s) {
                     MapPolyline(coordinates: c + [c[0]]).stroke(Color.black.opacity(0.85), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
                 }
                 UserAnnotation()
@@ -166,8 +171,8 @@ struct TerritoryView: View {
         return s.count > 2 ? s : nil
     }
     private func cachedShape(_ id: UInt64) -> [CLLocationCoordinate2D] {
-        if let s = shapes[id] { return s }
-        let s = shape(id) ?? []; shapes[id] = s; return s
+        if let s = shapes.map[id] { return s }
+        let s = shape(id) ?? []; shapes.map[id] = s; return s
     }
 
     /// Görünen bölge: üst hücreleri bul, altıgenleri sunucudan oku; yakınken boş ızgarayı da çiz
@@ -202,9 +207,10 @@ struct TerritoryView: View {
         }
     }
     private func rebuildGrid(_ r: MKCoordinateRegion) {
-        guard let center = Season.cell(r.center) else { grid = []; return }
+        // Boş ızgara yalnızca yakınken çizilir (en çok ~217 altıgen): çok sayıda çokgen haritayı ve dokunuşları yavaşlatıyordu
+        guard r.span.latitudeDelta < 0.035, let center = Season.cell(r.center) else { grid = []; return }
         let meters = max(r.span.latitudeDelta * 111_000, r.span.longitudeDelta * 111_000 * cos(r.center.latitude * .pi / 180))
-        let radius = min(18, Int(meters / 2 / 300) + 2)
+        let radius = min(8, Int(meters / 2 / 300) + 1)
         grid = HexGrid.disk(center, radius: radius).compactMap { id in
             if cells[id] != nil { return nil }   // sahipli olanlar zaten çiziliyor
             let s = cachedShape(id); guard s.count > 2, !water.hexIsWater(id, s) else { return nil }

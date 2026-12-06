@@ -1,0 +1,5 @@
+1_ozet|-qaTab 0|8
+2_kayit|-qaTab 0 -qaOpen record|8
+3_arena|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaSelect|14
+4_arena_kural|-qaLogin -qaExplore -qaTab 1 -qaHelp|12
+5_aktivite_gir|-qaTab 0 -qaOpen manual|8

@@ -89,5 +89,6 @@ def cancel_review():
     time.sleep(5)
     read()
 
-os.makedirs("out", exist_ok=True)
-{"read": read, "apply": apply, "cancel": cancel_review}[sys.argv[1]]()
+if __name__ == "__main__":
+    os.makedirs("out", exist_ok=True)
+    {"read": read, "apply": apply, "cancel": cancel_review}[sys.argv[1]]()

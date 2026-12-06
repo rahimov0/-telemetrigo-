@@ -126,7 +126,7 @@ struct TerritoryView: View {
             hud.padding(.horizontal, 16).padding(.top, 8)
             VStack { Spacer(); bottom.padding(.horizontal, 16).padding(.bottom, Theme.tabBarSpace + 10) }
         }
-        .task { loc.requestWhenInUseAuthorization(); await refreshWallet(); if !helpSeen && !QA.has("-qaNoHelp") { showHelp = true } }
+        .task { loc.requestWhenInUseAuthorization(); await refreshWallet(); if (!helpSeen && !QA.has("-qaNoHelp")) || QA.has("-qaHelp") { showHelp = true } }
         .onReceive(NotificationCenter.default.publisher(for: .walletChanged)) { _ in Task { await refreshWallet() } }
         .task(id: account.profile?.id) { await refreshWallet(); reload() }   // giriş sonradan tamamlanınca sikke ve altıgenler gelsin
         .sheet(isPresented: $showHelp, onDismiss: { helpSeen = true }) { TerritoryHelp().presentationDetents([.medium, .large]).modifier(AppearanceScheme()) }

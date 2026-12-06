@@ -1,0 +1,66 @@
+name: Mağaza ekran görüntüleri
+on:
+  workflow_dispatch:
+    inputs:
+      upload: { description: "ASC'ye yükle (yes/no)", required: true, default: "no" }
+permissions: { contents: write }
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)"
+      - run: brew install xcodegen && xcodegen generate
+      - name: Pro Max simülatörü
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'Pro Max' in x['name']]; print(c[-1])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b
+          xcrun simctl status_bar $UDID override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 --dataNetwork wifi
+      - name: Derle
+        run: |
+          set -o pipefail
+          xcodebuild -project TelemetriGo.xcodeproj -scheme TelemetriGo -configuration Debug -sdk iphonesimulator \
+            -destination "id=$UDID" -derivedDataPath dd -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build | tail -3
+      - name: Çek
+        run: |
+          APP=$(ls -d dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          xcrun simctl install $UDID "$APP"
+          xcrun simctl privacy $UDID grant location-always tr.rahimov.telemetrigo || true
+          xcrun simctl privacy $UDID grant photos tr.rahimov.telemetrigo || true
+          xcrun simctl location $UDID set 40.9905,29.0255 || true
+          for L in tr en-US; do
+            mkdir -p shots/$L
+            if [ $L = tr ]; then LANGARGS='-AppleLanguages (tr) -AppleLocale tr_TR'; else LANGARGS='-AppleLanguages (en) -AppleLocale en_US'; fi
+            while IFS='|' read -r name flags wait; do
+              [ -z "$name" ] && continue
+              xcrun simctl terminate $UDID tr.rahimov.telemetrigo || true
+              xcrun simctl launch $UDID tr.rahimov.telemetrigo $LANGARGS -qaSeed $flags
+              sleep $wait; xcrun simctl io $UDID screenshot shots/$L/$name.png
+            done < ../.github/store-scenarios.txt
+          done
+          python3 -c "
+          from PIL import Image" 2>/dev/null || pip3 install -q --break-system-packages pillow || pip3 install -q pillow
+          python3 -c "
+          import glob
+          from PIL import Image
+          for f in glob.glob('shots/*/*.png'):
+              im = Image.open(f); print(f, im.size); im.convert('RGB').save(f)
+          "
+      - name: ASC'ye yükle
+        if: ${{ inputs.upload == 'yes' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          pip3 install -q --break-system-packages pyjwt cryptography requests || pip3 install -q pyjwt cryptography requests
+          python3 ../tools/asc_shots.py
+      - name: Görüntüleri dala yükle
+        if: always()
+        run: |
+          cd shots && git init -q && git checkout -q -b store-shots && git add . \
+            && git -c user.name=qa -c user.email=qa@local commit -qm "shots $GITHUB_RUN_ID" \
+            && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" store-shots

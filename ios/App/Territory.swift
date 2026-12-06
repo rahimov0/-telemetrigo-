@@ -46,6 +46,19 @@ final class WaterMask {
         }
         guard ok else { return }
         snap = shot; px = buf; w = W; h = H
+        if QA.has("-qaWaterDump"), let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            // QA: maskenin gördüğü görüntü ve su oranı
+            try? shot.image.pngData()?.write(to: docs.appendingPathComponent("water.png"))
+            var water = 0, total = 0
+            for y in stride(from: 0, to: H, by: 4) { for x in stride(from: 0, to: W, by: 4) {
+                let i = (y * W + x) * 4; total += 1
+                let r = Int(buf[i]), g = Int(buf[i + 1]), b = Int(buf[i + 2])
+                if b > 195 && b - r > 30 && g > r && b >= g { water += 1 }
+            } }
+            let mid = ((H / 2) * W + W / 2) * 4
+            let info = "size \(W)x\(H) imgpt \(shot.image.size) water \(water)/\(total) mid rgb \(buf[mid]) \(buf[mid+1]) \(buf[mid+2]) tl \(buf[0]) \(buf[1]) \(buf[2])\n"
+            try? info.data(using: .utf8)?.write(to: docs.appendingPathComponent("water.txt"))
+        }
     }
 
     /// nil: bilinmiyor (görüntü yok ya da nokta dışarıda)
@@ -115,7 +128,7 @@ struct TerritoryView: View {
         MapReader { proxy in
             Map(position: $camera, bounds: MapCameraBounds(minimumDistance: 700, maximumDistance: 11_000), interactionModes: [.pan, .zoom]) {
                 ForEach(grid) { h in
-                    MapPolygon(coordinates: h.coords).foregroundStyle(Season.phosphor.opacity(0.07)).stroke(Season.phosphor.opacity(0.75), lineWidth: 1.3)
+                    MapPolygon(coordinates: h.coords).foregroundStyle(Season.phosphor.opacity(0.035)).stroke(Season.phosphor.opacity(0.8), lineWidth: 1.3)
                 }
                 ForEach(owned) { h in
                     MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.shielded ? 0.42 : 0.28)).stroke(h.color.opacity(0.30), lineWidth: 8)

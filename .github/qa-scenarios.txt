@@ -1,3 +1,1 @@
-giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp|12
-giris_profil|-qaLogin -qaTab 2|10
-kayit|-qaTab 0 -qaOpen record|0
+giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaWaterDump|12

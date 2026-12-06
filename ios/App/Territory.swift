@@ -11,8 +11,62 @@ enum Season {
     static let freeCost = 1
     static let attackCost = 3
     static let gold = Color(red: 1.0, green: 0.78, blue: 0.24)
+    static let phosphor = Color(red: 0.0, green: 0.86, blue: 0.62)   // boş altıgen kenarı: fosforlu yeşil
     static func cell(_ c: CLLocationCoordinate2D) -> UInt64? {
         HexGrid.cell(lat: c.latitude, lon: c.longitude).flatMap { HexGrid.parent($0, resolution: res) }
+    }
+}
+
+/// Su maskesi: görünen bölgenin küçük, yazısız bir harita görüntüsü alınır; bir noktanın altındaki renk suyun
+/// mavisiyse orası su sayılır. Ek veri indirmeden her şehirde çalışır.
+final class WaterMask {
+    private var snap: MKMapSnapshotter.Snapshot?
+    private var px: [UInt8] = []
+    private var w = 0, h = 0
+    private var task: MKMapSnapshotter?
+
+    func update(_ r: MKCoordinateRegion) async {
+        let o = MKMapSnapshotter.Options()
+        o.region = r
+        o.size = CGSize(width: 360, height: max(200, min(900, 360 * r.span.latitudeDelta / max(r.span.longitudeDelta, 0.0001) * 1.3)))
+        o.scale = 1
+        o.mapType = .standard
+        o.pointOfInterestFilter = .excludingAll
+        o.showsBuildings = false
+        o.traitCollection = UITraitCollection(userInterfaceStyle: .light)
+        task?.cancel()
+        let sn = MKMapSnapshotter(options: o); task = sn
+        guard let shot = try? await sn.start(), let cg = shot.image.cgImage else { return }
+        let W = cg.width, H = cg.height
+        var buf = [UInt8](repeating: 0, count: W * H * 4)
+        let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: W, height: H)); return true
+        }
+        guard ok else { return }
+        snap = shot; px = buf; w = W; h = H
+    }
+
+    /// nil: bilinmiyor (görüntü yok ya da nokta dışarıda)
+    func isWater(_ c: CLLocationCoordinate2D) -> Bool? {
+        guard let snap, !px.isEmpty else { return nil }
+        let p = snap.point(for: c)
+        let sx = CGFloat(w) / snap.image.size.width, sy = CGFloat(h) / snap.image.size.height
+        let x = Int(p.x * sx), y = Int(p.y * sy)
+        guard x >= 0, y >= 0, x < w, y < h else { return nil }
+        let i = (y * w + x) * 4, r = Int(px[i]), g = Int(px[i + 1]), b = Int(px[i + 2])
+        return b > 195 && b - r > 30 && g > r && b >= g   // Apple açık haritasında su: açık mavi
+    }
+    /// Altıgen suda mı: merkez ve köşelere doğru 6 nokta; karada en az 2 nokta varsa kıyı altıgeni de kalır
+    func hexIsWater(_ id: UInt64, _ shape: [CLLocationCoordinate2D]) -> Bool {
+        guard let c = HexGrid.center(id) else { return false }
+        let center = CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon)
+        var pts = [center]
+        for v in shape.prefix(6) { pts.append(CLLocationCoordinate2D(latitude: (v.latitude + c.lat) / 2, longitude: (v.longitude + c.lon) / 2)) }
+        var land = 0, known = 0
+        for p in pts { if let wtr = isWater(p) { known += 1; if !wtr { land += 1 } } }
+        return known >= 4 && land < 2
     }
 }
 
@@ -36,6 +90,8 @@ struct TerritoryView: View {
     @State private var showBoard = false
     @State private var showHelp = false
     @State private var loadTask: Task<Void, Never>?
+    @State private var water = WaterMask()
+    @State private var maskTask: Task<Void, Never>?
     private let loc = CLLocationManager()
 
     private var myColor: Color { account.profile.map { Color(hex: $0.color) } ?? Theme.acc }
@@ -57,9 +113,9 @@ struct TerritoryView: View {
     // MARK: Harita
     private var map: some View {
         MapReader { proxy in
-            Map(position: $camera, bounds: MapCameraBounds(minimumDistance: 700, maximumDistance: 28_000), interactionModes: [.pan, .zoom]) {
+            Map(position: $camera, bounds: MapCameraBounds(minimumDistance: 700, maximumDistance: 11_000), interactionModes: [.pan, .zoom]) {
                 ForEach(grid) { h in
-                    MapPolygon(coordinates: h.coords).foregroundStyle(Color.black.opacity(0.012)).stroke(Color.black.opacity(0.10), lineWidth: 0.6)
+                    MapPolygon(coordinates: h.coords).foregroundStyle(Season.phosphor.opacity(0.07)).stroke(Season.phosphor.opacity(0.75), lineWidth: 1.3)
                 }
                 ForEach(owned) { h in
                     MapPolygon(coordinates: h.coords).foregroundStyle(h.color.opacity(h.shielded ? 0.42 : 0.28)).stroke(h.color.opacity(0.30), lineWidth: 8)
@@ -76,6 +132,7 @@ struct TerritoryView: View {
             .onMapCameraChange(frequency: .onEnd) { ctx in region = ctx.region; reload() }
             .onTapGesture { p in
                 guard let c = proxy.convert(p, from: .local), let id = Season.cell(c) else { return }
+                if cells[id] == nil, water.isWater(c) == true { return }   // su altıgeni yok
                 withAnimation(.easeOut(duration: 0.15)) { selected = selected == id ? nil : id; note = nil }
             }
         }
@@ -98,7 +155,9 @@ struct TerritoryView: View {
     /// Görünen bölge: üst hücreleri bul, altıgenleri sunucudan oku; yakınken boş ızgarayı da çiz
     private func reload() {
         guard let r = region else { return }
-        rebuildGrid(r)
+        rebuildGrid(r)   // hemen çiz; su maskesi gelince sudakiler ayıklanır
+        maskTask?.cancel()
+        maskTask = Task { await water.update(r); if !Task.isCancelled { rebuildGrid(r) } }
         var parents = Set<UInt64>()
         for i in 0...7 { for j in 0...7 {
             let c = CLLocationCoordinate2D(latitude: r.center.latitude + (Double(i) / 7 - 0.5) * r.span.latitudeDelta * 1.3,
@@ -111,7 +170,7 @@ struct TerritoryView: View {
             if QA.has("-qaTerritory") { list = qaCells(r) } else if signedIn { list = await account.territoryCells(parents: Array(parents)) } else { list = [] }
             guard !Task.isCancelled, let list else { return }
             cells = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            rebuildOwned()
+            rebuildOwned(); rebuildGrid(r)
             if QA.has("-qaSelect"), selected == nil, let c = Season.cell(r.center) {   // QA: komşu bir boş altıgeni seç
                 selected = HexGrid.disk(c, radius: 3).first { cells[$0] == nil && HexGrid.neighbors($0).contains { cells[$0]?.mine == true } }
                 if QA.has("-qaClaim"), let s = selected { await claim(s) }   // QA: uçtan uca gerçek alım
@@ -125,10 +184,13 @@ struct TerritoryView: View {
         }
     }
     private func rebuildGrid(_ r: MKCoordinateRegion) {
-        guard r.span.latitudeDelta < 0.045, let center = Season.cell(r.center) else { grid = []; return }
-        let radius = min(13, Int(r.span.latitudeDelta * 111_000 / 2 / 300) + 2)
+        guard let center = Season.cell(r.center) else { grid = []; return }
+        let meters = max(r.span.latitudeDelta * 111_000, r.span.longitudeDelta * 111_000 * cos(r.center.latitude * .pi / 180))
+        let radius = min(18, Int(meters / 2 / 300) + 2)
         grid = HexGrid.disk(center, radius: radius).compactMap { id in
-            let s = cachedShape(id); return s.count > 2 ? TerrHex(id: id, coords: s, color: .white, mine: false, shielded: false) : nil
+            if cells[id] != nil { return nil }   // sahipli olanlar zaten çiziliyor
+            let s = cachedShape(id); guard s.count > 2, !water.hexIsWater(id, s) else { return nil }
+            return TerrHex(id: id, coords: s, color: Season.phosphor, mine: false, shielded: false)
         }
     }
 
@@ -233,7 +295,7 @@ struct TerritoryView: View {
 
     // MARK: İşlemler
     private func refreshWallet() async {
-        if QA.has("-qaTerritory") { wallet = AccountStore.Wallet(earned: 14, spent: 5, balance: 9, cells: 5, km: 14.3); return }
+        if QA.has("-qaTerritory") { wallet = AccountStore.Wallet(earned: 19, spent: 5, balance: 14, cells: 5, km: 14.3); return }
         guard signedIn else { wallet = nil; return }
         if let w = await account.wallet() { wallet = w }
     }
@@ -276,8 +338,9 @@ private struct TerritoryHelp: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(L("Nasıl oynanır")).font(.title2.weight(.bold)).foregroundStyle(Theme.text).padding(.top, 24)
+                row("gift.fill", L("5 başlangıç sikkesi"), L("Herkes 5 sikkeyle başlar: hemen ilk altıgenlerini alabilirsin."))
                 row("figure.run", L("Hareket et, sikke kazan"), L("GPS ile kaydettiğin yürüyüş, koşu ve tırmanışta her km 1 sikke, bisiklette 2 km 1 sikke. Elle girilen aktiviteler ve sürüşler sikke vermez."))
-                row("hexagon.fill", L("Altıgen al"), L("İlk altıgenini haritada istediğin yere koy. Sonra yalnızca kendi alanına komşu altıgenleri alabilirsin. Boş altıgen 1 sikke."))
+                row("hexagon.fill", L("Altıgen al"), L("İlk altıgenini haritada istediğin yere koy. Sonra yalnızca kendi alanına komşu altıgenleri alabilirsin. Boş altıgen 1 sikke. Suyun üstünde altıgen yoktur."))
                 row("shield.fill", L("24 saat kalkan"), L("Aldığın altıgen 24 saat kimse tarafından alınamaz."))
                 row("bolt.fill", L("Saldır"), L("Kalkanı biten bir altıgeni 3 sikkeyle alabilirsin. Kendi alanını da başkaları böyle alabilir."))
                 row("trophy.fill", L("Sıralama"), L("En çok altıgeni olan zirvede. Günde en çok 80 sikke kazanılır."))

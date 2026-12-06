@@ -209,7 +209,6 @@ struct ProfileTab: View {
     @State private var notifBadge = 0
     @AppStorage("notifSeen") private var notifSeen = 0.0
     @State private var lockTab = false
-    @State private var mapTab = QA.has("-qaMap")   // profil haritası sekmesi
     @State private var showAccount = false
     @State private var listKind: ListKind?
     @State private var sum: PlayerSummary?
@@ -241,9 +240,9 @@ struct ProfileTab: View {
                 header
                 VStack(spacing: 18) {
                     actions
-                    if mixed && !mapTab { PillTabs(selection: $filter, options: [("all", L("Hepsi")), ("sport", L("Spor")), ("drive", L("Sürüş"))]) }
+                    if mixed { PillTabs(selection: $filter, options: [("all", L("Hepsi")), ("sport", L("Spor")), ("drive", L("Sürüş"))]) }
                     galleryTabs
-                    if mapTab { MyProfileMap(store: model.explore, account: account) } else { gallery }
+                    gallery
                 }.padding(.horizontal, 16)
             }
             .padding(.bottom, 24 + Theme.tabBarSpace)
@@ -441,16 +440,15 @@ struct ProfileTab: View {
 
     /// TikTok mantığı: ızgara sekmesi herkesin gördüğü gönderiler, kilit sekmesi yalnızca senin gördüklerin
     private var galleryTabs: some View {
-        let sel = mapTab ? 2 : (lockTab ? 1 : 0)
-        return HStack(spacing: 0) {
-            ForEach([0, 2, 1], id: \.self) { i in
-                Button { withAnimation(.easeOut(duration: 0.15)) { mapTab = i == 2; if i < 2 { lockTab = i == 1 } } } label: {
+        HStack(spacing: 0) {
+            ForEach([false, true], id: \.self) { lock in
+                Button { withAnimation(.easeOut(duration: 0.15)) { lockTab = lock } } label: {
                     VStack(spacing: 8) {
-                        Image(systemName: i == 1 ? "lock" : i == 2 ? "map" : "square.grid.3x3").font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(sel == i ? Theme.text : Theme.text3)
-                        Rectangle().fill(sel == i ? Theme.text : Color.clear).frame(height: 2)
+                        Image(systemName: lock ? "lock" : "square.grid.3x3").font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(lockTab == lock ? Theme.text : Theme.text3)
+                        Rectangle().fill(lockTab == lock ? Theme.text : Color.clear).frame(height: 2)
                     }.frame(maxWidth: .infinity).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel(i == 1 ? L("Kilitli gönderiler") : i == 2 ? L("Harita") : L("Gönderiler"))
+                }.buttonStyle(.plain).accessibilityLabel(lock ? L("Kilitli gönderiler") : L("Gönderiler"))
             }
         }
     }

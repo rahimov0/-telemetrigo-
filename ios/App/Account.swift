@@ -151,50 +151,8 @@ private enum Keychain {
         refreshTask = t
         return await t.value
     }
-    /// Herkese açık aktivitelerin hücre kümesini sunucuyla eşitler (sunucu fazlalıkları siler). Boş küme tüm paylaşımı geri alır.
-    func syncShared(_ acts: [(id: String, cells: [[Any]])], force: Bool = false) async {
-        guard canShare, let s = session else { return }
-        var h = Hasher(); h.combine(s.userId)
-        for a in acts { h.combine(a.id); h.combine(a.cells.count); h.combine(Int((a.cells.compactMap { $0[2] as? Double }.max() ?? 0) / 60)) }
-        let sig = h.finalize()
-        if !force && sig == lastSig { return }
-        guard let tok = await validToken() else { return }
-        // Sunucu işlevi doğrular (hız, süre, geçerli hücre), kuşatmayı hesaplar ve sahipliği günceller
-        var req = URLRequest(url: Backend.url.appendingPathComponent("functions/v1/sync-cells")); req.httpMethod = "POST"; apply(&req, tok)
-        req.timeoutInterval = 60
-        req.httpBody = safeJSON(["activities": acts.map { ["id": $0.id, "cells": $0.cells] as [String: Any] }])
-        guard let (d, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
-        lastSig = sig
-        if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-            let rej = (o["rejected"] as? [[String: Any]])?.count ?? 0
-            let dropped = o["dropped"] as? Int ?? 0
-            syncNote = rej > 0 ? L("Bazı aktiviteler hız/süre kontrolünden geçemedi ve haritaya işlenmedi.")
-                     : dropped > 0 ? L("Günlük yeni alan sınırına ulaşıldı; kalanlar yarın işlenir.") : nil
-        }
-    }
     // MARK: Ortak harita, takip, engel, şikâyet
     struct OwnerInfo: Decodable, Equatable { let display_name: String; let map_label: String; let color: String; let visibility: String }
-    struct OtherCell: Decodable, Equatable {
-        let cell: Int64; let user_id: String; let shield_until: Date?; let enclosed: Bool; let profiles: OwnerInfo?
-        enum CodingKeys: String, CodingKey { case cell, shield_until, profiles, enclosed; case user_id = "owner" }
-        init(from d: Decoder) throws {
-            let c = try d.container(keyedBy: CodingKeys.self)
-            cell = try c.decode(Int64.self, forKey: .cell); user_id = try c.decode(String.self, forKey: .user_id)
-            profiles = try? c.decode(OwnerInfo.self, forKey: .profiles)
-            enclosed = (try? c.decode(Bool.self, forKey: .enclosed)) ?? false
-            if let s = try? c.decode(String.self, forKey: .shield_until) {
-                let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                shield_until = f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
-            } else { shield_until = nil }
-        }
-        var shielded: Bool { (shield_until ?? .distantPast) > Date() }
-    }
-
-    /// Verilen çözünürlük-7 üst hücrelerindeki başkalarının hücreleri (engelliler sunucuda zaten görünmez)
-    func fetchOthers(parents: [UInt64]) async -> [OtherCell] {
-        guard session != nil, !parents.isEmpty else { return [] }
-        return await call("rest/v1/rpc/map_cells", ["parents": parents.map { Int64(bitPattern: $0) }], as: [OtherCell].self) ?? []
-    }
     /// nil: takip etmiyorsun, "pending": onay bekliyor, "accepted": takip ediyorsun
     func followStatus(_ uid: String) async -> String? {
         guard let s = session, let tok = await validToken() else { return nil }
@@ -230,7 +188,7 @@ private enum Keychain {
     }
 
     func signOut() { clear() }
-    private func clear() { session = nil; signedIn = false; profile = nil; profileMissing = false; UserDefaults.standard.removeObject(forKey: "profileCache"); UserDefaults.standard.removeObject(forKey: "personalSig"); lastSig = 0; Keychain.delete() }
+    private func clear() { session = nil; signedIn = false; profile = nil; profileMissing = false; UserDefaults.standard.removeObject(forKey: "profileCache"); lastSig = 0; Keychain.delete() }
 
     // MARK: Profil
     func loadProfile() async {
@@ -831,41 +789,6 @@ extension AccountStore {
         if kind == "a" { await deleteAvatar() }   // eski kovadaki kopya da gitsin, yoksa başkalarına eski fotoğraf görünür
         MediaSigner.shared.forget(me, kind)
     }
-    /// Profil haritası: takipçilerin göreceği hücre kümesini sunucuya yazar (değişmediyse istek atılmaz)
-    func syncPersonal(_ cells: [(cell: Int64, grp: Int16)]) async {
-        guard signedIn, profile != nil, let me = userIdValue else { return }
-        // Kalıcı imza (Hasher her açılışta farklı tohum alır; FNV-1a sabittir): değişmediyse tekrar gönderilmez
-        var h: UInt64 = 0xcbf29ce484222325
-        func mix(_ v: UInt64) { h ^= v; h &*= 0x100000001b3 }
-        for b in me.utf8 { mix(UInt64(b)) }
-        for c in cells { mix(UInt64(bitPattern: c.cell)); mix(UInt64(c.grp)) }
-        let sig = String(h, radix: 16), key = "personalSig"
-        if UserDefaults.standard.string(forKey: key) == sig { return }
-        let capped = Array(cells.prefix(40000))
-        guard let tok = await validToken() else { return }
-        var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/set_personal_cells")); req.httpMethod = "POST"; apply(&req, tok)
-        req.httpBody = safeJSON(["cells": capped.map { Int($0.cell) }, "grps": capped.map { Int($0.grp) }])
-        guard let (_, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
-        UserDefaults.standard.set(sig, forKey: key)
-    }
-    /// Başka birinin profil haritası (görme izni yoksa sunucu boş döner)
-    func personalCells(of uid: String) async -> [(cell: UInt64, grp: Int)] {
-        struct Row: Decodable { let cell: Int64; let grp: Int }
-        var out: [(cell: UInt64, grp: Int)] = []
-        // Sunucu tek yanıtta en çok 1000 satır verir: sayfa sayfa oku
-        for page in 0..<40 {
-            guard let tok = await validToken() else { break }
-            var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/personal_cells"), resolvingAgainstBaseURL: false)!
-            c.queryItems = [URLQueryItem(name: "user_id", value: "eq.\(uid)"), URLQueryItem(name: "select", value: "cell,grp"),
-                            URLQueryItem(name: "order", value: "grp,cell"), URLQueryItem(name: "offset", value: "\(page * 1000)"), URLQueryItem(name: "limit", value: "1000")]
-            var req = URLRequest(url: c.url!); apply(&req, tok)
-            guard let (d, _) = try? await URLSession.shared.data(for: req), let rows = try? JSONDecoder().decode([Row].self, from: d) else { break }
-            out += rows.map { (UInt64(bitPattern: $0.cell), $0.grp) }
-            if rows.count < 1000 { break }
-        }
-        return out
-    }
-
     // MARK: Sezon 1 — sikke ve altıgen alma
     struct Wallet: Decodable { let earned: Int; let spent: Int; let balance: Int; let cells: Int; let km: Double }
     struct TCell: Decodable { let cell: String; let owner: String; let name: String; let color: String; let shield_until: String; let mine: Bool

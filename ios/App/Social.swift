@@ -177,7 +177,6 @@ struct PlayerProfileView: View {
     @State private var items: [PostItem] = []
     @State private var loaded = false
     @State private var viewer: ViewerStart?
-    @State private var showMap = false
     @State private var confirmUnfollow = false
     @State private var reportOpen = false
     @State private var showAvatar = false
@@ -195,17 +194,6 @@ struct PlayerProfileView: View {
                     header(s)
                     if let n = note { Text(n).font(.footnote).foregroundStyle(Theme.text2).padding(.horizontal, 16) }
                     if s.can_see {
-                        HStack(spacing: 0) {
-                            ForEach([false, true], id: \.self) { m in
-                                Button { withAnimation(.easeOut(duration: 0.15)) { showMap = m } } label: {
-                                    VStack(spacing: 8) {
-                                        Image(systemName: m ? "map" : "square.grid.3x3").font(.system(size: 20, weight: .semibold)).foregroundStyle(showMap == m ? Theme.text : Theme.text3)
-                                        Rectangle().fill(showMap == m ? Theme.text : Color.clear).frame(height: 2)
-                                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
-                                }.buttonStyle(.plain).accessibilityLabel(m ? L("Harita") : L("Gönderiler"))
-                            }
-                        }.padding(.horizontal, 16).padding(.top, 4)
-                        if showMap { PlayerProfileMap(account: account, uid: uid, color: s.color).padding(.horizontal, 16) } else {
                         if items.isEmpty && loaded {
                             VStack(spacing: 8) {
                                 Image(systemName: "photo.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Theme.text3)
@@ -213,7 +201,6 @@ struct PlayerProfileView: View {
                             }.padding(.top, 24)
                         }
                         grid.padding(.horizontal, 16)
-                        }
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "lock.fill").font(.title2).foregroundStyle(Theme.text3)

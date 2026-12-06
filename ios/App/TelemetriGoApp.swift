@@ -46,7 +46,6 @@ final class AppModel: ObservableObject {
     let activity = ActivityRecorder()
     let health = HealthManager()
     let profile = ProfileStore()
-    let explore = ExploreStore()
     let postSyncer = PostSyncer()
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
@@ -86,12 +85,6 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.health.save(a, points: self.activity.readPoints(a.id))
         }
-        // Keşif hücreleri aktivite listesine ve paylaşım seçimlerine göre kendiliğinden güncellenir
-        let rec = activity
-        activity.$activities.receive(on: DispatchQueue.main).sink { [weak self] acts in
-            self?.explore.sync(acts, read: { id in rec.readPoints(id) })
-        }.store(in: &bag)
-        // Herkese açık hücreler değişince ya da hesap hazır olunca sunucuyla eşitle
         let profilePub = MainActor.assumeIsolated { account.$profile }
         // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar
         Publishers.CombineLatest4(profile.$posts, profile.$avatar, profile.$cover, profilePub)
@@ -108,21 +101,6 @@ final class AppModel: ObservableObject {
         // Okunmamış bildirim noktası: periyodik ve sekme değişince tazelenir
         Publishers.Merge(Timer.publish(every: 90, on: .main, in: .common).autoconnect().map { _ in () }, $tab.map { _ in () })
             .sink { [weak self] _ in self?.refreshSocialBadge() }.store(in: &bag)
-        Publishers.CombineLatest(explore.$sharedRevision, profilePub)
-            .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
-            .sink { [weak self] _, _ in
-                guard let self, UserDefaults.standard.bool(forKey: "legacyShared") else { return }   // eski ortak harita (Sezon 1 öncesi) kapalı
-                let acts = self.explore.sharedActivities
-                Task { await self.account.syncShared(acts) }
-            }.store(in: &bag)
-        // Profil haritası: takipçilerin göreceği kaba hücreler (başı/sonu gizli) değişince sunucuya yazılır
-        Publishers.CombineLatest(explore.$revision, profilePub)
-            .debounce(for: .seconds(4), scheduler: DispatchQueue.main)
-            .sink { [weak self] _, _ in
-                guard let self else { return }
-                let cells = self.explore.followerCells()
-                Task { await self.account.syncPersonal(cells) }
-            }.store(in: &bag)
         // Sikke: biten GPS spor aktiviteleri sunucuya gönderilir (sunucu km'yi doğrular, aynı aktiviteyi iki kez saymaz)
         Publishers.CombineLatest(activity.$activities, profilePub)
             .debounce(for: .seconds(3), scheduler: DispatchQueue.main)

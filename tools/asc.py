@@ -56,6 +56,8 @@ def read():
 def apply():
     ch = json.load(open("tools/asc_changes.json"))
     v = editable_version(); info = editable_appinfo()
+    if "versionString" in ch and v["attributes"]["versionString"] != ch["versionString"]:
+        patch(f"/v1/appStoreVersions/{v['id']}", {"data": {"type": "appStoreVersions", "id": v["id"], "attributes": {"versionString": ch["versionString"]}}})
     if "versionLocalizations" in ch:
         locs = {l["attributes"]["locale"]: l for l in get(f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"]}
         for loc, attrs in ch["versionLocalizations"].items():

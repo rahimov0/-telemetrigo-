@@ -29,5 +29,6 @@
   "advertising": true,
   "messagingAndChat": false,
   "sharedLocation": false
- }
+ },
+ "versionString": "2.0.0"
 }

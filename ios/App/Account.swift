@@ -685,7 +685,7 @@ extension AccountStore {
     }
 
     /// Yerel paylaşımı yükler; dönen sunucu kimliği kaydedilir. Yalnızca adı haritada gösteren hesaplar paylaşabilir.
-    func uploadPost(file: URL, mime: String, caption: String, activityKind: String, distanceKm: Double? = nil, durationS: Int? = nil) async -> String? {
+    func uploadPost(file: URL, mime: String, caption: String, activityKind: String, distanceKm: Double? = nil, durationS: Int? = nil, createdAt: Date? = nil) async -> String? {
         guard let tok = await validToken(), let me = userIdValue?.lowercased(), let data = try? Data(contentsOf: file), data.count < 50_000_000 else { return nil }
         let path = "\(me)/\(UUID().uuidString.lowercased()).\(mime == "image/png" ? "png" : "jpg")"
         var up = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/posts/\(path)")); up.httpMethod = "POST"
@@ -706,6 +706,7 @@ extension AccountStore {
         var row: [String: Any] = ["user_id": me, "kind": "photo", "media_path": path, "caption": String(caption.prefix(300)), "activity_kind": activityKind]
         if let d = distanceKm, d.isFinite, d >= 0, d < 5000 { row["distance_km"] = (d * 1000).rounded() / 1000 }
         if let t = durationS, t > 0, t < 7 * 86400 { row["duration_s"] = t }
+        if let c = createdAt { row["created_at"] = ISO8601DateFormatter().string(from: c) }   // gerçek paylaşım tarihi (sunucu gelecekteki tarihi şimdiye çeker)
         ins.httpBody = safeJSON(row)
         guard let (d, r2) = try? await URLSession.shared.data(for: ins), (r2 as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return nil }
         return (try? JSONDecoder().decode([Row].self, from: d))?.first?.id
@@ -876,6 +877,16 @@ extension AccountStore {
     }
 
     /// Eski yüklemelerde eksik kalan km/süre bilgisini tamamlar
+    /// Eski yüklemelerin tarihini gerçek paylaşım tarihine çeker
+    func setPostDate(remoteId: String, _ date: Date) async -> Bool {
+        guard let tok = await validToken() else { return false }
+        var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "id", value: "eq.\(remoteId)")]
+        var req = URLRequest(url: c.url!); req.httpMethod = "PATCH"; apply(&req, tok)
+        req.httpBody = safeJSON(["created_at": ISO8601DateFormatter().string(from: date)])
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
+    }
     func setStats(remoteId: String, activityKind: String, km: Double, sec: Int) async -> Bool {
         guard let tok = await validToken() else { return false }
         var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/posts"), resolvingAgainstBaseURL: false)!

@@ -17,6 +17,7 @@ struct ProfilePost: Codable, Identifiable, Hashable {
     var stale: Bool = false         // yayında olan görsel düzenlendi; sunucudaki kopya yenilenmeli
     var capSynced: String? = nil    // sunucudaki açıklama (değişirse güncellenir)
     var statsSynced: Bool? = nil    // km/süre sunucuya işlendi mi (eski yüklemeler için sonradan tamamlanır)
+    var dateSynced: Bool? = nil     // sunucudaki tarih gerçek paylaşım tarihiyle eşitlendi mi (Akış 24 saati buna göre sayar)
 
     init(id: String, file: String, date: Date, title: String, type: String, caption: String = "", pinned: Bool = false, activityId: String? = nil) {
         self.id = id; self.file = file; self.date = date; self.title = title; self.type = type
@@ -34,6 +35,8 @@ struct ProfilePost: Codable, Identifiable, Hashable {
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? true
         stale = try c.decodeIfPresent(Bool.self, forKey: .stale) ?? false
         capSynced = try c.decodeIfPresent(String.self, forKey: .capSynced)
+        statsSynced = try c.decodeIfPresent(Bool.self, forKey: .statsSynced)
+        dateSynced = try c.decodeIfPresent(Bool.self, forKey: .dateSynced)
     }
 }
 
@@ -139,6 +142,10 @@ final class ProfileStore: ObservableObject {
         posts[i].remoteId = id; posts[i].stale = false
         posts[i].capSynced = id == nil ? nil : (caption ?? posts[i].caption)
         save()
+    }
+    func markDateSynced(_ p: ProfilePost) {
+        guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
+        posts[i].dateSynced = true; save()
     }
     func markStatsSynced(_ p: ProfilePost) {
         guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }

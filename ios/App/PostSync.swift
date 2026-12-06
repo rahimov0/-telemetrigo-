@@ -30,12 +30,15 @@ final class PostSyncer {
                     let f = store.url(for: now)
                     let st = now.activityId.flatMap { stats($0) }
                     if let id = await account.uploadPost(file: f, mime: f.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg",
-                                                         caption: now.caption, activityKind: now.type, distanceKm: st?.km, durationS: st?.sec) {
+                                                         caption: now.caption, activityKind: now.type, distanceKm: st?.km, durationS: st?.sec, createdAt: now.date) {
                         store.setRemote(now, id, caption: now.caption)
+                        if let n1 = store.posts.first(where: { $0.id == p.id }) { store.markDateSynced(n1) }
                         if st != nil, let n2 = store.posts.first(where: { $0.id == p.id }) { store.markStatsSynced(n2) }
                     }
                 } else if !now.hidden, let rid = now.remoteId {
                     if now.capSynced != now.caption, await account.setCaption(remoteId: rid, now.caption) { store.markCaptionSynced(now, now.caption) }
+                    if now.dateSynced != true, await account.setPostDate(remoteId: rid, now.date),
+                       let n3 = store.posts.first(where: { $0.id == p.id }) { store.markDateSynced(n3) }
                     if now.statsSynced != true, let st = now.activityId.flatMap({ stats($0) }),
                        await account.setStats(remoteId: rid, activityKind: now.type, km: st.km, sec: st.sec) { store.markStatsSynced(now) }
                 }

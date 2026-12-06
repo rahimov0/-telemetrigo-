@@ -1,3 +1,2 @@
+giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaSelect -qaClaim|10
 giris_harita|-qaLogin -qaTab 2 -qaMap -qaSeedMap|10
-giris_kesif|-qaLogin -qaExplore -qaTab 1 -qaNoHelp -qaSelect|10
-giris_profil|-qaLogin -qaTab 2|8

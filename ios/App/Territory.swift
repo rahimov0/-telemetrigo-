@@ -114,6 +114,7 @@ struct TerritoryView: View {
             rebuildOwned()
             if QA.has("-qaSelect"), selected == nil, let c = Season.cell(r.center) {   // QA: komşu bir boş altıgeni seç
                 selected = HexGrid.disk(c, radius: 3).first { cells[$0] == nil && HexGrid.neighbors($0).contains { cells[$0]?.mine == true } }
+                if QA.has("-qaClaim"), let s = selected { await claim(s) }   // QA: uçtan uca gerçek alım
             }
         }
     }

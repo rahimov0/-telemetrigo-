@@ -27,7 +27,8 @@ final class WaterMask {
 
     func update(_ r: MKCoordinateRegion) async {
         let o = MKMapSnapshotter.Options()
-        o.region = r
+        // ekranın biraz dışını da kapsa: kenardaki altıgenler de denetlensin
+        o.region = MKCoordinateRegion(center: r.center, span: MKCoordinateSpan(latitudeDelta: r.span.latitudeDelta * 1.5, longitudeDelta: r.span.longitudeDelta * 1.5))
         o.size = CGSize(width: 360, height: max(200, min(900, 360 * r.span.latitudeDelta / max(r.span.longitudeDelta, 0.0001) * 1.3)))
         o.scale = 1
         o.mapType = .standard
@@ -76,10 +77,14 @@ final class WaterMask {
         guard let c = HexGrid.center(id) else { return false }
         let center = CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon)
         var pts = [center]
-        for v in shape.prefix(6) { pts.append(CLLocationCoordinate2D(latitude: (v.latitude + c.lat) / 2, longitude: (v.longitude + c.lon) / 2)) }
+        for v in shape.prefix(6) {
+            pts.append(CLLocationCoordinate2D(latitude: (v.latitude + c.lat) / 2, longitude: (v.longitude + c.lon) / 2))
+            pts.append(CLLocationCoordinate2D(latitude: v.latitude * 0.8 + c.lat * 0.2, longitude: v.longitude * 0.8 + c.lon * 0.2))
+        }
         var land = 0, known = 0
         for p in pts { if let wtr = isWater(p) { known += 1; if !wtr { land += 1 } } }
-        return known >= 4 && land < 2
+        // 13 noktanın en az 4'ü karadaysa (kıyı altıgeni) kalır; çoğu sudaysa gizlenir
+        return known >= 7 && land < 4
     }
 }
 

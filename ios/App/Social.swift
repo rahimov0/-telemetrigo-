@@ -226,7 +226,7 @@ struct PlayerProfileView: View {
                 .modifier(AppearanceScheme())
         }
         .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reportOpen, titleVisibility: .visible) {
-            ForEach([L("Uygunsuz ad"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in
+            ForEach([L("Uygunsuz ad ya da fotoğraf"), L("Uygunsuz içerik"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in
                 Button(r) { Task { note = await account.report(uid, reason: r) ? L("Şikâyetin alındı. Teşekkürler.") : L("Şikâyet gönderilemedi.") } }
             }
         }

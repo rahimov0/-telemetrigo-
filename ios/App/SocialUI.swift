@@ -266,6 +266,7 @@ struct PostViewer: View {
                     if let d = p.date {
                         Text(d.formatted(.dateTime.day().month(.abbreviated).year().locale(AppLang.locale))).font(.footnote).foregroundStyle(Theme.text2)
                     }
+                    if ownerId != account.userIdValue { PostReportMenu(account: account, ownerId: ownerId, postId: p.id) { dismiss() } }
                 }
                 chips(p)
                 if let c = p.caption, !c.isEmpty {
@@ -483,5 +484,36 @@ struct SheetHeader<T: View>: View {
             Text(title).font(.headline).foregroundStyle(Theme.text)
             HStack { SheetCloseButton(action: close); Spacer(); trailing() }
         }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+    }
+}
+
+/// Gönderi menüsü (…): gönderiyi şikâyet et ya da paylaşanı engelle. Apple 1.2: kullanıcı içeriği bildirilebilmeli.
+struct PostReportMenu: View {
+    @ObservedObject var account: AccountStore
+    let ownerId: String
+    let postId: String
+    var onBlocked: () -> Void = {}
+    @State private var reasons = false
+    @State private var confirmBlock = false
+    @State private var note: String?
+    var body: some View {
+        Menu {
+            Button { reasons = true } label: { Label(L("Gönderiyi şikâyet et"), systemImage: "flag") }
+            Button(role: .destructive) { confirmBlock = true } label: { Label(L("Engelle"), systemImage: "nosign") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.text2)
+                .frame(width: 36, height: 36).contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("Diğer"))
+        .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reasons, titleVisibility: .visible) {
+            ForEach([L("Çıplaklık ya da cinsel içerik"), L("Şiddet ya da nefret"), L("Taciz ya da zorbalık"), L("Spam ya da sahte içerik"), L("Diğer")], id: \.self) { r in
+                Button(r) { Task { note = await account.report(ownerId, reason: "post:\(postId) " + r) ? L("Şikâyetin alındı. 24 saat içinde incelenecek.") : L("Şikâyet gönderilemedi.") } }
+            }
+        }
+        .alert(L("Bu kişi engellensin mi?"), isPresented: $confirmBlock) {
+            Button(L("Engelle"), role: .destructive) { Task { if await account.block(ownerId) { onBlocked() } else { note = L("Engellenemedi.") } } }
+            Button(L("Vazgeç"), role: .cancel) {}
+        } message: { Text(L("Birbirinizin profillerini ve gönderilerini göremezsiniz.")) }
+        .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button(L("Tamam"), role: .cancel) {} }
     }
 }

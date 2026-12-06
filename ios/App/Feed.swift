@@ -104,7 +104,10 @@ struct FeedTab: View {
                     }
                     Spacer()
                 }
-            }.buttonStyle(.plain).padding(.horizontal, 16)
+            }.buttonStyle(.plain).padding(.leading, 16).padding(.trailing, 52)
+            .overlay(alignment: .trailing) {
+                PostReportMenu(account: account, ownerId: p.user_id, postId: p.id) { Task { await load() } }.padding(.trailing, 8)
+            }
             AsyncImage(url: urls[p.media_path]) { ph in
                 if let i = ph.image { i.resizable().scaledToFit() }
                 else { Rectangle().fill(Theme.card).aspectRatio(4.0 / 5.0, contentMode: .fit).overlay(ProgressView()) }

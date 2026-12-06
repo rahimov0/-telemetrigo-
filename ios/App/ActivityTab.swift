@@ -453,14 +453,14 @@ struct ActivityTab: View {
     // MARK: Üst başlık, dönem seçici, gün/ay/yıl kartları
     private var header: some View {
         HStack(spacing: 8) {
-            Text(L("Özet")).font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.text)
+            Text(L("Özet")).font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 4)
             HStack(spacing: 2) {
                 ForEach([("sport", L("Spor")), ("drive", L("Sürüş"))], id: \.0) { g in
                     Button { withAnimation(.easeOut(duration: 0.15)) { groupRaw = g.0 } } label: {
-                        Text(g.1).font(.subheadline.weight(.semibold))
+                        Text(g.1).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
                             .foregroundStyle(groupRaw == g.0 ? Theme.text : Theme.text3)
-                            .padding(.horizontal, 14).frame(height: 32)
+                            .padding(.horizontal, 12).frame(height: 32)
                             .background(groupRaw == g.0 ? Theme.card2 : .clear, in: Capsule())
                     }.buttonStyle(.plain)
                 }
@@ -832,7 +832,7 @@ struct RecordScreen: View {
 
     private var signal: some View {
         let acc = act.accuracy
-        let (txt, col): (String, Color) = acc == nil ? (L("Konum bekleniyor"), Theme.text2) : acc! <= 10 ? ("GPS iyi", Theme.ok) : acc! <= 25 ? ("GPS orta", Theme.mid) : (L("GPS zayıf"), Theme.err)
+        let (txt, col): (String, Color) = acc == nil ? (L("Konum bekleniyor"), Theme.text2) : acc! <= 10 ? (L("GPS iyi"), Theme.ok) : acc! <= 25 ? (L("GPS orta"), Theme.mid) : (L("GPS zayıf"), Theme.err)
         return HStack(spacing: 6) { Circle().fill(col).frame(width: 8, height: 8); Text(txt).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text) }
             .padding(.horizontal, 12).frame(height: 34).background(Theme.bg.opacity(0.85), in: Capsule())
     }

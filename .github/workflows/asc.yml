@@ -1,0 +1,24 @@
+name: App Store Connect
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: "read | apply", required: true, default: read }
+permissions: { contents: write }
+jobs:
+  asc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pyjwt cryptography requests
+      - name: Çalıştır
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: python3 tools/asc.py ${{ inputs.mode }}
+      - name: Sonucu dala yükle
+        if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b qa-asc && git add . \
+            && git -c user.name=qa -c user.email=qa@local commit -qm "asc $GITHUB_RUN_ID" \
+            && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" qa-asc

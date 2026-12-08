@@ -1253,7 +1253,7 @@ struct ActivityDetail: View {
                 HStack {
                     Text(Units.imperial ? "Mi" : "Km").frame(width: 40, alignment: .leading)
                     Text(a.type.pace ? L("Tempo") : L("Hız")).frame(width: 84, alignment: .leading)
-                    Text(L("Yükseliş")).frame(width: 70, alignment: .leading)
+                    Text(L("Yükseliş")).lineLimit(1).minimumScaleFactor(0.6).frame(width: 70, alignment: .leading)
                     Spacer()
                 }.font(.caption).foregroundStyle(Theme.text3)
                 ForEach(rows) { s in

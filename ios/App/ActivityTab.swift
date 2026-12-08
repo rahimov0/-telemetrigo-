@@ -296,8 +296,10 @@ struct ActivityTab: View {
                 _ = act.saveManual(type: .kosu, start: now.addingTimeInterval(-3 * 3600), duration: 1820, distance: 5200, kcal: 340)
                 _ = act.saveManual(type: .yuruyus, start: now.addingTimeInterval(-26 * 3600), duration: 2700, distance: 3400, kcal: nil)
                 _ = act.saveManual(type: .bisiklet, start: now.addingTimeInterval(-50 * 3600), duration: 3600, distance: 18500, kcal: 420)
-                let w = act.qaSeedWalk(start: now.addingTimeInterval(-5 * 3600))
-                if QA.has("-qaDetail") { try? await Task.sleep(nanoseconds: 1_000_000_000); path = [w] }
+                _ = act.qaSeedWalk(start: now.addingTimeInterval(-5 * 3600))
+            }
+            if QA.has("-qaDetail"), let w = act.activities.first(where: { $0.id == "qa-walk" }) {
+                try? await Task.sleep(nanoseconds: 1_000_000_000); path = [w]
             }
             switch QA.value("-qaOpen") {
             case "record": try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
@@ -1117,9 +1119,9 @@ struct ActivityDetail: View {
                 .frame(height: 330)
                 .overlay(alignment: .bottomTrailing) {   // sol alt köşe Apple'ın harita yazısına ayrılmış
                     HStack(spacing: 8) {
-                        Text(L("Yavaş")).font(.caption2.weight(.bold)).foregroundStyle(Theme.text)
+                        Text(L("Yavaş")).font(.caption2.weight(.bold)).foregroundStyle(.white)   // harita her zaman koyu
                         Capsule().fill(LinearGradient(colors: [speedColor(0), speedColor(0.5), speedColor(1)], startPoint: .leading, endPoint: .trailing)).frame(width: 64, height: 6)
-                        Text(L("Hızlı")).font(.caption2.weight(.bold)).foregroundStyle(Theme.text)
+                        Text(L("Hızlı")).font(.caption2.weight(.bold)).foregroundStyle(.white)
                     }.padding(.horizontal, 12).padding(.vertical, 7).background(.black.opacity(0.6), in: Capsule()).padding(12)
                 }
             } else {

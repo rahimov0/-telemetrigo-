@@ -195,6 +195,7 @@ struct GoalsCard: View {
             }
         }
         .sheet(item: $editing) { g in GoalEditor(goal: g, acts: acts) }
+        .task { if QA.has("-qaGoal") { try? await Task.sleep(nanoseconds: 1_500_000_000); editing = newGoal() } }   // QA
     }
 }
 

@@ -62,6 +62,8 @@ final class AppModel: ObservableObject {
     @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
     @Published var feedLoaded = false        // Akış bir kez açılınca canlı kalır (sekme geçişinde yeniden kurulmasın)
     @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
+    @Published var recordTap = 0             // sekme çubuğundaki kayıt düğmesi (Özet'teki kayıt ekranını açar)
+    @Published var detailOpen = false        // Özet'te aktivite ayrıntısı açık: sekme çubuğu gizlenir
     /// Video editörünü aç. `lead` verilirse o aktivitenin verisi videoya hazır bağlanır.
     func openVideo(mode: String, lead: Activity?) { videoRoute = VideoRoute(mode: mode, lead: lead) }
 
@@ -151,7 +153,16 @@ struct RootView: View {
             page(AppTab.feed) { if model.tab == AppTab.feed || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
             page(AppTab.profile) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge).environment(\.colorScheme, scheme) }
+        .overlay(alignment: .bottom) {
+            if !(model.detailOpen && model.tab == AppTab.summary) {
+                FloatingTabBar(selection: $model.tab, badge: model.socialBadge, act: model.activity) {
+                    model.tab = AppTab.summary; model.recordTap += 1
+                }
+                .environment(\.colorScheme, scheme)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.22), value: model.detailOpen)
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())
@@ -163,36 +174,62 @@ struct RootView: View {
     }
 }
 
-/// Yuvarlak, yarı saydam, yüzen sekme çubuğu
+/// Yüzen sekme çubuğu: solda sekmeler (kapsül), sağda kayıt düğmesi (uygulamanın ana eylemi, içeriğin üstüne binmez)
 struct FloatingTabBar: View {
     @Binding var selection: Int
     var badge = 0
+    @ObservedObject var act: ActivityRecorder
+    var onRecord: () -> Void
     @AppStorage("lang") private var langPref = "auto"
     private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Akış"), "rectangle.stack.fill"), (L("Profil"), "person.crop.circle.fill")] }
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(items.indices, id: \.self) { i in
-                Button {
-                    if selection != i { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-                    selection = i
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: items[i].1).font(.system(size: 20, weight: .semibold))
-                            .overlay(alignment: .topTrailing) {
-                                if i == AppTab.profile && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
-                            }
-                        Text(items[i].0).font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(selection == i ? Theme.text : Theme.text3)
-                    .frame(maxWidth: .infinity).frame(height: 54)
-                    .background(selection == i ? Theme.bg.opacity(0.55) : Color.clear, in: Capsule())
-                }.buttonStyle(.plain)
-                .accessibilityLabel(items[i].0)
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                ForEach(items.indices, id: \.self) { i in
+                    Button {
+                        if selection != i { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                        selection = i
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: items[i].1).font(.system(size: 20, weight: .semibold))
+                                .overlay(alignment: .topTrailing) {
+                                    if i == AppTab.profile && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
+                                }
+                            Text(items[i].0).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(selection == i ? Theme.text : Theme.text3)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(selection == i ? Theme.bg.opacity(0.55) : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
+                    }.buttonStyle(.plain)
+                    .accessibilityLabel(items[i].0)
+                    .accessibilityAddTraits(selection == i ? .isSelected : [])
+                }
             }
+            .padding(5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+
+            recordButton
         }
-        .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-        .padding(.horizontal, 40).padding(.top, 6).padding(.bottom, 4)
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
+    }
+
+    private var recordButton: some View {
+        let idle = act.state == .idle
+        return Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(); onRecord()
+        } label: {
+            ZStack {
+                Circle().fill(idle ? Theme.err : act.type.color)
+                if idle { Circle().fill(.white).frame(width: 22, height: 22) }       // evrensel "kayıt" işareti
+                else { Image(systemName: "waveform.path.ecg").font(.system(size: 22, weight: .bold)).foregroundStyle(.white) }
+            }
+            .frame(width: 64, height: 64)
+            .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+            .shadow(color: (idle ? Theme.err : act.type.color).opacity(0.35), radius: 12, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(idle ? L("Kayda başla") : L("Kayda dön"))
     }
 }

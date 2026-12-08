@@ -48,19 +48,27 @@ struct RouteThumb: View {
     }
 }
 
+/// Değer hücresi: rakam tek renkte (okunurluk ve sakin görünüm); tür rengi yalnızca etiketteki küçük noktada.
+/// Yazı boyutu telefonun yazı boyutu ayarıyla ölçeklenir.
 struct StatCell: View {
     let label: String, value: String
     var unit: String = ""
     var tint: Color = Theme.text
     var big = false
+    @ScaledMetric(relativeTo: .largeTitle) private var bigSize: CGFloat = 32
+    @ScaledMetric(relativeTo: .title2) private var smallSize: CGFloat = 22
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption.weight(.semibold)).foregroundStyle(Theme.text2)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                if tint != Theme.text { Circle().fill(tint).frame(width: 7, height: 7) }
+                Text(label).font(.caption.weight(.semibold)).foregroundStyle(Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).font(.system(size: big ? 34 : 24, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(tint)
-                if !unit.isEmpty { Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(tint.opacity(0.75)) }
+                Text(value).font(.system(size: big ? bigSize : smallSize, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(Theme.text)
+                if !unit.isEmpty { Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text2).lineLimit(1) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -99,11 +107,6 @@ struct TypeIcon: View {
 
 // MARK: Aktivite akışı (ana ekran)
 
-private struct PageScrollKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct ActivityTab: View {
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
@@ -114,7 +117,6 @@ struct ActivityTab: View {
     @State private var path: [Activity] = []
     @State private var showRecord = false
     @State private var showManual = false
-    @State private var compactRec = false
     @State private var showSettings = false
     @AppStorage("showSteps") private var showSteps = true
     @AppStorage("goalKcal") private var goalKcal = 300.0
@@ -221,33 +223,6 @@ struct ActivityTab: View {
     }
     private func dayList(_ d: Date) -> [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: d) } }
 
-    /// Yarı saydam kayıt düğmesi: sayfa kaydırılınca yalnızca simgeye küçülür, tek dokunuşla kaydı açar
-    private var recordButton: some View {
-        let idle = act.state == .idle
-        let tint = idle ? Theme.err : act.type.color
-        return HStack {
-            if compactRec { Spacer(minLength: 0) }
-            Button { showRecord = true } label: {
-                HStack(spacing: compactRec ? 0 : 9) {
-                    Image(systemName: idle ? "record.circle.fill" : "waveform.path.ecg").font(.system(size: 22, weight: .semibold)).foregroundStyle(tint)
-                    if !compactRec {
-                        Text(idle ? L("Kayda başla") : LF("Kayda dön · %@", Fmt.dur(act.moving))).monospacedDigit()
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).transition(.opacity)
-                    }
-                }
-                .padding(.horizontal, compactRec ? 0 : 20).frame(width: compactRec ? 54 : nil, height: 54)
-                .background(Theme.bg.opacity(0.55), in: Capsule())          // altındaki yazı/düğme içinden okunmasın
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-                .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
-            }
-            .buttonStyle(.plain).accessibilityLabel(idle ? L("Kayda başla") : L("Kayda dön"))
-        }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 10 + Theme.tabBarSpace)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: compactRec)
-    }
-
     var body: some View {
         NavigationStack(path: $path) {
             VStack(alignment: .leading, spacing: 12) {
@@ -268,11 +243,10 @@ struct ActivityTab: View {
             }
             .background(Glow())
             .toolbar(.hidden, for: .navigationBar)   // boş üst çubuk yer kaplamasın; ayar düğmesi başlık satırında
-            .onChange(of: period) { _, _ in compactRec = false }
-            .onChange(of: groupRaw) { _, _ in compactRec = false }
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
-            .overlay(alignment: .bottom) { recordButton }
         }
+        .onChange(of: path) { _, p in model.detailOpen = !p.isEmpty }       // ayrıntı sayfasında sekme çubuğu gizlenir
+        .onChange(of: model.recordTap) { _, _ in showRecord = true }         // sekme çubuğundaki kayıt düğmesi
         .fullScreenCover(isPresented: $showRecord) {
             RecordScreen(act: act, health: health) { a in
                 showRecord = false
@@ -304,6 +278,7 @@ struct ActivityTab: View {
             switch QA.value("-qaOpen") {
             case "record": try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
             case "manual": try? await Task.sleep(nanoseconds: 800_000_000); showManual = true
+            case "settings": try? await Task.sleep(nanoseconds: 800_000_000); showSettings = true
             default: break
             }
         }
@@ -544,7 +519,6 @@ struct ActivityTab: View {
     @ViewBuilder private func pageView(back: Int) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                GeometryReader { g in Color.clear.preference(key: PageScrollKey.self, value: g.frame(in: .named("pageScroll")).minY) }.frame(height: 0)
                 switch period {
                 case .day:
                     let d = dayFor(back)
@@ -575,12 +549,7 @@ struct ActivityTab: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 10)
                     }
                 }
-            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // kayıt düğmesi ve sekme çubuğu için pay
-        }
-        .coordinateSpace(name: "pageScroll")
-        .onPreferenceChange(PageScrollKey.self) { y in
-            let c = y < -40
-            if c != compactRec { compactRec = c }
+            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24 + Theme.tabBarSpace)   // sekme çubuğu için pay
         }
         .scrollIndicators(.hidden)
         .mask(VStack(spacing: 0) {
@@ -791,8 +760,7 @@ struct RecordScreen: View {
                     MapPolyline(coordinates: act.route).stroke(act.type.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
             }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-            .environment(\.colorScheme, .dark)
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))   // harita uygulamanın temasını izler
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -976,7 +944,7 @@ struct RecordScreen: View {
         let kcal = a.flatMap { Cal.active(act.type, dist: $0.distance, moving: act.moving) }
         return VStack(spacing: 14) {
             VStack(spacing: 0) {
-                Text(Fmt.dur(act.moving)).font(.system(size: 68, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.cTime)
+                Text(Fmt.dur(act.moving)).font(.system(size: 68, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.text)
                 Text(L("Süre")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text2)
             }
             HStack(alignment: .top, spacing: 0) {
@@ -1006,8 +974,11 @@ struct RecordScreen: View {
 
     private func big(_ v: String, _ k: String, _ c: Color) -> some View {
         VStack(spacing: 2) {
-            Text(v).font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(c)
-            Text(k).font(.caption).foregroundStyle(Theme.text2)
+            Text(v).font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.text)
+            HStack(spacing: 4) {
+                if c != Theme.text { Circle().fill(c).frame(width: 6, height: 6) }
+                Text(k).font(.caption).foregroundStyle(Theme.text2)
+            }
         }.frame(maxWidth: .infinity)
     }
     private func circle(_ icon: String, fg: Color, bg: Color, size: CGFloat) -> some View {
@@ -1032,6 +1003,7 @@ struct ActivityDetail: View {
     @State private var coords: [CLLocationCoordinate2D] = []
     @State private var segs: [RouteSeg] = []
     @State private var stats = ActivityStats.empty   // bölümler, yükseklik profili, iniş, rakım (tek kaynaktan)
+    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 56
     @State private var steps: Int?
     @State private var cam: MapCameraPosition = .automatic
     @State private var photo = false
@@ -1074,6 +1046,10 @@ struct ActivityDetail: View {
                 }.padding(.horizontal, 16)
             }.padding(.bottom, 24 + Theme.tabBarSpace)
         }
+        .task {   // QA: fotoğraf editörü
+            guard QA.has("-qaPhoto") else { return }
+            try? await Task.sleep(nanoseconds: 3_000_000_000); photo = true
+        }
         .task {   // QA: alt bölümü görmek için
             guard QA.has("-qaBottom") else { return }
             try? await Task.sleep(nanoseconds: 4_000_000_000); withAnimation { proxy.scrollTo("end", anchor: .bottom) }
@@ -1081,7 +1057,6 @@ struct ActivityDetail: View {
         }
         .background(Glow(color: a.type.color))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -1120,8 +1095,7 @@ struct ActivityDetail: View {
                     Annotation("", coordinate: coords[0]) { Circle().fill(Theme.ok).frame(width: 15, height: 15).overlay(Circle().stroke(.white, lineWidth: 2.5)) }
                     Annotation("", coordinate: coords[coords.count - 1]) { Circle().fill(Theme.err).frame(width: 15, height: 15).overlay(Circle().stroke(.white, lineWidth: 2.5)) }
                 }
-                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-                .environment(\.colorScheme, .dark)
+                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))   // harita uygulamanın temasını izler
                 .frame(height: 330)
                 .overlay(alignment: .bottomTrailing) {   // sol alt köşe Apple'ın harita yazısına ayrılmış
                     HStack(spacing: 8) {
@@ -1172,7 +1146,7 @@ struct ActivityDetail: View {
         return Panel {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Fmt.km(a.distance)).font(.system(size: 56, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(Theme.cDist)
+                    Text(Fmt.km(a.distance)).font(.system(size: heroSize, weight: .heavy, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.text)
                     Text(Units.distUnit).font(.title3.weight(.bold)).foregroundStyle(Theme.cDist.opacity(0.75))
                 }
                 Divider().overlay(Theme.line)
@@ -1262,7 +1236,7 @@ struct ActivityDetail: View {
                     HStack {
                         Text(s.full ? "\(s.id)" : Fmt.num(s.length / Units.distDiv, 2)).frame(width: 40, alignment: .leading)
                         HStack(spacing: 4) {
-                            Text(a.type.pace ? Fmt.pace(s.length / max(1, s.time)) : Fmt.num(Units.speed(s.length / max(1, s.time)), 1)).foregroundStyle(Theme.cPace)
+                            Text(a.type.pace ? Fmt.pace(s.length / max(1, s.time)) : Fmt.num(Units.speed(s.length / max(1, s.time)), 1)).foregroundStyle(Theme.text)
                             if s.id == fastestId { Image(systemName: "bolt.fill").font(.caption2).foregroundStyle(Theme.cMax).accessibilityLabel(L("En hızlı")) }
                         }.frame(width: 84, alignment: .leading)
                         Text(s.gain.map { "+" + Fmt.num(Units.elev($0)) + " " + Units.elevUnit } ?? "—").foregroundStyle(Theme.text2).frame(width: 70, alignment: .leading)

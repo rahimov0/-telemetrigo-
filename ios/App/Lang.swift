@@ -161,7 +161,7 @@ private let enPairs: [(String, String)] = [
     ("Gece", "Night"), ("Ay", "Month"), ("Dil", "Language"), ("Otomatik: telefon Türkçeyse Türkçe, değilse İngilizce. Fotoğraf ve video editörü şimdilik Türkçe kalır.", "Automatic: Turkish if your phone is Turkish, otherwise English. The photo and video editors stay in Turkish for now."), ("Otomatik", "Automatic"), ("Türkçe", "Turkish"),
     ("Sinyal iyi · ±%d m", "Good signal · ±%d m"), ("Sinyal orta · ±%d m", "Fair signal · ±%d m"), ("Sinyal zayıf · ±%d m", "Weak signal · ±%d m"),
     ("Mesafe (%@)", "Distance (%@)"), ("Hız (%@)", "Speed (%@)"), ("Maks %@", "Max %@"), 
-    ("%@ bağlı", "%@ connected"), ("GoPro kayıtta · %@", "GoPro recording · %@"), ("Kayda dön · %@", "Back to recording · %@"),
+    ("%@ bağlı", "%@ connected"), ("GoPro kayıtta · %@", "GoPro recording · %@"), 
     ("Kaydedilemedi: %@", "Could not save: %@"), ("Bağlanılamadı: %@", "Could not connect: %@"), ("Kayıt başlatılamadı: %@", "Could not start recording: %@"),
     ("Kayıt kaydedilemedi: %@", "Could not save recording: %@"), ("Video hazırlanamadı: %@", "Could not prepare video: %@"),
     ("En fazla %d paylaşım sabitlenebilir", "You can pin up to %d posts"),

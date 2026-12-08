@@ -289,6 +289,8 @@ struct ProfileTab: View {
                 }
             }
             if QA.has("-qaNotif") { try? await Task.sleep(nanoseconds: 3_000_000_000); showNotifs = true }
+            if QA.has("-qaEdit") { try? await Task.sleep(nanoseconds: 3_000_000_000); showAccount = true }
+            if QA.has("-qaSearch") { try? await Task.sleep(nanoseconds: 3_000_000_000); showSearch = true }
             if QA.has("-qaPost") {
                 try? await Task.sleep(nanoseconds: 3_000_000_000); open = store.ordered.first
             }

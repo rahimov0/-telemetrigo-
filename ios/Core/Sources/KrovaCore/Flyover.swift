@@ -87,7 +87,10 @@ public struct FlyoverTrack: Sendable {
     }
     /// Ekrandaki değerleri aktivitenin kendi toplamlarına eşitleyen çarpanlar (uygulamanın ölçtüğü mesafe, hareket süresi, yükseliş).
     /// Böylece videonun sonunda görünen değerler aktivite ekranındakilerle birebir aynı olur. Oran makul değilse 1.
-    public struct Scale: Sendable { public let dist, moving, gain: Double }
+    public struct Scale: Sendable {
+        public let dist, moving, gain: Double
+        public init(dist: Double, moving: Double, gain: Double) { self.dist = dist; self.moving = moving; self.gain = gain }
+    }
     public func scale(distance: Double, moving: Double, gain: Double) -> Scale {
         let last = samples.last
         let kd = (last?.dist ?? 0) > 0 && distance > 0 ? distance / last!.dist : 1

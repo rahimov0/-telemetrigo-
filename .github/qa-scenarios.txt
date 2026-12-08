@@ -1,24 +1,15 @@
-01_ozet|-qaTab 0|0|tr|light
-02_ozet_koyu|-qaTab 0|0|tr|dark
-03_ozet_en|-qaTab 0|0|en|light
-04_kayit|-qaTab 0 -qaOpen record|0|tr|light
-05_kayit_koyu|-qaTab 0 -qaOpen record|0|tr|dark
-06_elle|-qaTab 0 -qaOpen manual|0|tr|light
-07_ayarlar|-qaTab 0 -qaOpen settings|0|tr|light
-08_hedef|-qaTab 0 -qaGoal|0|tr|light
-09_detay|-qaTab 0 -qaDetail|0|tr|light
-10_detay_alt|-qaTab 0 -qaDetail -qaBottom|0|tr|light
-11_detay_koyu|-qaTab 0 -qaDetail|0|tr|dark
-12_detay_alt_koyu|-qaTab 0 -qaDetail -qaBottom|0|tr|dark
-13_detay_en|-qaTab 0 -qaDetail -qaBottom|0|en|light
-14_editor|-qaTab 0 -qaDetail -qaPhoto|4|tr|light
-15a_profil_cikis|-qaTab 2|0|tr|light
-15_akis|-qaLogin -qaTab 1|6|tr|light
-16_akis_koyu|-qaLogin -qaTab 1|6|tr|dark
-17_profil|-qaLogin -qaPosts -qaTab 2|6|tr|light
-18_profil_koyu|-qaLogin -qaPosts -qaTab 2|6|tr|dark
-19_profil_en|-qaLogin -qaPosts -qaTab 2|6|en|light
-20_gonderi|-qaLogin -qaPosts -qaTab 2 -qaPost|6|tr|light
-21_bildirim|-qaLogin -qaTab 2 -qaNotif|6|tr|light
-22_duzenle|-qaLogin -qaTab 2 -qaEdit|6|tr|light
-23_ara|-qaLogin -qaTab 2 -qaSearch|6|tr|light
+01_hafta|-qaTab 0 -qaPeriod week|0|tr|light
+02_ay|-qaTab 0 -qaPeriod month|0|tr|light
+03_yil_koyu|-qaTab 0 -qaPeriod year|0|tr|dark
+04_surus|-qaTab 0 -ozetGroup drive|0|tr|light
+05_ozet_en|-qaTab 0 -ozetGroup sport|0|en|light
+06_kalori_link|-qaTab 0 -qaDetail|0|tr|light
+07_editor|-qaTab 0 -qaDetail -qaPhoto|6|tr|light
+08_flyover|-qaTab 0 -qaDetail -qaFlyover|6|tr|light
+09_kayit_en|-qaTab 0 -qaOpen record|0|en|dark
+10_ayarlar_en|-qaTab 0 -qaOpen settings|0|en|light
+11_hedef|-qaTab 0 -qaGoal|0|tr|dark
+12_profil|-qaLogin -qaPosts -qaTab 2|6|tr|light
+13_gonderi|-qaLogin -qaPosts -qaTab 2 -qaPost|6|tr|light
+14_ara|-qaLogin -qaTab 2 -qaSearch|4|tr|light
+15_ara_koyu|-qaLogin -qaTab 2 -qaSearch|4|en|dark

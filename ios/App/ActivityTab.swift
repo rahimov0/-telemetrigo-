@@ -275,6 +275,12 @@ struct ActivityTab: View {
             if QA.has("-qaDetail"), let w = act.activities.first(where: { $0.id == "qa-walk" }) {
                 try? await Task.sleep(nanoseconds: 1_000_000_000); path = [w]
             }
+            switch QA.value("-qaPeriod") {   // QA: hafta / ay / yıl görünümü
+            case "week": period = .week
+            case "month": period = .month
+            case "year": period = .year
+            default: break
+            }
             switch QA.value("-qaOpen") {
             case "record": try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
             case "manual": try? await Task.sleep(nanoseconds: 800_000_000); showManual = true
@@ -1046,9 +1052,9 @@ struct ActivityDetail: View {
                 }.padding(.horizontal, 16)
             }.padding(.bottom, 24 + Theme.tabBarSpace)
         }
-        .task {   // QA: fotoğraf editörü
-            guard QA.has("-qaPhoto") else { return }
-            try? await Task.sleep(nanoseconds: 3_000_000_000); photo = true
+        .task {   // QA: fotoğraf editörü / flyover
+            if QA.has("-qaPhoto") { try? await Task.sleep(nanoseconds: 3_000_000_000); photo = true }
+            if QA.has("-qaFlyover") { try? await Task.sleep(nanoseconds: 3_000_000_000); flyover = true }
         }
         .task {   // QA: alt bölümü görmek için
             guard QA.has("-qaBottom") else { return }

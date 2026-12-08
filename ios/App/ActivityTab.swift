@@ -1401,7 +1401,6 @@ struct ActivitySettings: View {
     @ObservedObject var health: HealthManager
     var embedded = false      // true: Profil sekmesi (Bitti düğmesi yok)
     @EnvironmentObject var model: AppModel
-    @State private var showCam = false
     @AppStorage("showSteps") private var showSteps = true
     @AppStorage("keepAwake") private var keepAwake = false
     @AppStorage("appearance") private var appearance = "system"

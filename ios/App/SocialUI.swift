@@ -28,11 +28,6 @@ func paceText(_ secPerKm: Int) -> String {
             cache[p] = (u, Date().addingTimeInterval(600))
             return u
         }
-        // Eski sürümlerde yüklenen profil fotoğrafları herkese açık eski kovada duruyor; yenisi yoksa onu göster
-        if kind == "a", let u = URL(string: Backend.url.absoluteString + "/storage/v1/object/public/avatars/" + uid.lowercased() + "/a.jpg") {
-            cache[p] = (u, Date().addingTimeInterval(120))
-            return u
-        }
         return nil
     }
     func forget(_ uid: String, _ kind: String) { cache[AccountStore.mediaPath(uid, kind)] = nil }
@@ -344,7 +339,6 @@ struct NotificationsSheet: View {
         case "new_follower": return who + Text(" " + L("seni takip etmeye başladı"))
         case "follow_accepted": return who + Text(" " + L("takip isteğini kabul etti"))
         case "like": return who + Text(" " + L("gönderini beğendi"))
-        case "took": return who + Text(" " + LF("%d alanını aldı", n.n))
         default: return who
         }
     }
@@ -354,7 +348,7 @@ struct NotificationsSheet: View {
         return HStack(spacing: 12) {
             Button { openUid = n.actor } label: {
                 HStack(spacing: 12) {
-                    AvatarView(uid: n.actor_name == "Anonim oyuncu" ? nil : n.actor, name: n.actor_name, color: n.actor_color, size: 44)
+                    AvatarView(uid: n.actor, name: n.actor_name, color: n.actor_color, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         message(n).font(.subheadline).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
                         Text(timeAgo(n.date)).font(.caption).foregroundStyle(Theme.text3)

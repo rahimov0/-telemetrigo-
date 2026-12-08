@@ -277,7 +277,20 @@ struct ProfileTab: View {
         }
         .task(id: account.profile?.id) { await reloadSocial() }
         .task {
-            // QA: simülatörde durum değişiminin ekrana yansıdığını görmek için kilit sekmesine kendiliğinden geç
+            // QA (yalnızca simülatör denetimi): örnek gönderiler, gönderi ayrıntısı ve kilit sekmesi
+            if QA.has("-qaPosts") && store.posts.isEmpty {
+                for (i, c) in [(0, "Sabah koşusu, sahil boyunca"), (1, "")] {
+                    let r = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1350)).image { ctx in
+                        let cols = i == 0 ? [UIColor.systemOrange.cgColor, UIColor.systemPink.cgColor] : [UIColor.systemTeal.cgColor, UIColor.systemBlue.cgColor]
+                        let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols as CFArray, locations: [0, 1])!
+                        ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 1080, y: 1350), options: [])
+                    }
+                    if let d = r.jpegData(compressionQuality: 0.8) { store.add(data: d, ext: "jpg", title: i == 0 ? "Koşu" : "Yürüyüş", type: i == 0 ? "kosu" : "yuruyus", caption: c) }
+                }
+            }
+            if QA.has("-qaPost") {
+                try? await Task.sleep(nanoseconds: 3_000_000_000); open = store.ordered.first
+            }
             guard QA.has("-qaLock") else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000); lockTab = true
         }
@@ -460,11 +473,6 @@ struct ProfileTab: View {
         }
     }
 
-    private func kmBadge(_ p: ProfilePost) -> String? {
-        guard let a = act.activities.first(where: { $0.id == p.activityId }), a.distance >= 100 else { return nil }
-        return Fmt.num(a.distance / Units.distDiv, 1) + " " + Units.distUnit
-    }
-
     @ViewBuilder private var gallery: some View {
         if shownPosts.isEmpty {
             VStack(spacing: 8) {
@@ -531,7 +539,8 @@ struct PostDetail: View {
     var onEdit: (ProfilePost) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var confirm = false
-    @State private var caption = ""
+    @State private var editing = false
+    @State private var draft = ""
     @State private var pinFull = false
     @State private var likeCount: Int?
     @State private var remote: RemotePost?
@@ -542,6 +551,44 @@ struct PostDetail: View {
         if !account.signedIn { return L("Hesap açarsan takipçilerin bu gönderiyi görebilir.") }
         return L("Profilinde görünüyor; takipçilerin ve (açık profilse) herkes görebilir.")
     }
+    /// Sunucudaki sınırla aynı
+    static let maxCaption = 300
+
+    /// Açıklama: dokununca yerinde düzenlenir (editöre gitmeden). Kaydet'e basınca saklanır ve sunucuya gider.
+    @ViewBuilder private var captionBlock: some View {
+        if editing {
+            VStack(spacing: 10) {
+                TextField(L("Açıklama ekle…"), text: $draft, axis: .vertical)
+                    .lineLimit(2...8).focused($focus)
+                    .onChange(of: draft) { _, t in if t.count > Self.maxCaption { draft = String(t.prefix(Self.maxCaption)) } }
+                    .onAppear { DispatchQueue.main.async { focus = true } }
+                    .padding(12).foregroundStyle(Theme.text)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.text3.opacity(0.4), lineWidth: 1))
+                HStack(spacing: 8) {
+                    Text("\(draft.count)/\(Self.maxCaption)").font(.caption).monospacedDigit().foregroundStyle(Theme.text3)
+                    Spacer()
+                    Button(L("Vazgeç")) { focus = false; editing = false }.buttonStyle(PillButton(filled: false))
+                    Button(L("Kaydet")) {
+                        store.setCaption(cur, draft.trimmingCharacters(in: .whitespacesAndNewlines))
+                        focus = false; editing = false
+                    }.buttonStyle(PillButton(filled: true))
+                }
+            }
+        } else {
+            Button { draft = cur.caption; editing = true } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Text(cur.caption.isEmpty ? L("Açıklama ekle…") : cur.caption)
+                        .font(.body).foregroundStyle(cur.caption.isEmpty ? Theme.text3 : Theme.text)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "pencil").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text2).padding(.top, 2)
+                }
+                .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(L("Açıklamayı düzenle"))
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -557,10 +604,7 @@ struct PostDetail: View {
                     }
                 }
                 if let r = remote, !cur.hidden { PostStatChips(p: r).frame(maxWidth: .infinity, alignment: .leading) }
-                TextField(L("Açıklama ekle…"), text: $caption, axis: .vertical)
-                    .lineLimit(1...5).focused($focus).submitLabel(.done)
-                    .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.text)
-                    .onChange(of: caption) { _, t in store.setCaption(post, t) }
+                captionBlock
                 HStack(spacing: 12) {
                     ShareLink(item: store.url(for: cur)) { Label(L("Paylaş"), systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
                         .buttonStyle(GhostButton(height: 50))
@@ -585,7 +629,7 @@ struct PostDetail: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bg.ignoresSafeArea())
-        .onAppear { caption = post.caption }
+        .task { if QA.has("-qaCaption") { try? await Task.sleep(nanoseconds: 1_500_000_000); draft = cur.caption; editing = true } }
         .task {
             guard let rid = cur.remoteId, let me = account.userIdValue else { return }
             remote = await account.fetchPosts(of: me).first(where: { $0.id == rid })

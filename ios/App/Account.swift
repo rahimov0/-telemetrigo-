@@ -16,7 +16,6 @@ enum Backend {
 struct AccountProfile: Codable, Equatable {
     var id: String
     var display_name: String
-    var map_label: String        // anonymous | name
     var visibility: String       // open | closed
     var color: String            // #RRGGBB
     var accepted_terms_at: String?
@@ -63,7 +62,6 @@ private enum Keychain {
     @Published private(set) var profileMissing = false
     private var refreshTask: Task<String?, Never>?
     @Published private(set) var signedIn = false
-    @Published var syncNote: String?
     @Published var busy = false
     @Published var error: String?
     private var session: AuthSession?
@@ -151,8 +149,7 @@ private enum Keychain {
         refreshTask = t
         return await t.value
     }
-    // MARK: Ortak harita, takip, engel, şikâyet
-    struct OwnerInfo: Decodable, Equatable { let display_name: String; let map_label: String; let color: String; let visibility: String }
+    // MARK: Takip, engel, şikâyet
     /// nil: takip etmiyorsun, "pending": onay bekliyor, "accepted": takip ediyorsun
     func followStatus(_ uid: String) async -> String? {
         guard let s = session, let tok = await validToken() else { return nil }
@@ -207,10 +204,10 @@ private enum Keychain {
             try? await Task.sleep(nanoseconds: UInt64(1 + attempt * 2) * 1_000_000_000)   // ağ hazır değilse kısa aralıklarla yeniden dene
         }
     }
-    func save(name: String, mapLabel: String, visibility: String, color: String, acceptTerms: Bool) async -> Bool {
+    func save(name: String, visibility: String, color: String, acceptTerms: Bool) async -> Bool {
         guard let s = session, let tok = await validToken() else { return false }
         busy = true; defer { busy = false }
-        var body: [String: Any] = ["id": s.userId, "display_name": name.trimmingCharacters(in: .whitespaces), "map_label": mapLabel, "visibility": visibility, "color": color]
+        var body: [String: Any] = ["id": s.userId, "display_name": name.trimmingCharacters(in: .whitespaces), "visibility": visibility, "color": color]
         if acceptTerms && profile?.accepted_terms_at == nil { body["accepted_terms_at"] = ISO8601DateFormatter().string(from: Date()) }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/profiles")); req.httpMethod = "POST"; apply(&req, tok)
         req.setValue("resolution=merge-duplicates,return=representation", forHTTPHeaderField: "Prefer")
@@ -225,7 +222,7 @@ private enum Keychain {
         guard let tok = await validToken() else { return false }
         busy = true; defer { busy = false }
         // Önce yüklenmiş gönderi dosyaları silinir (hesap silinince dosyalar sahipsiz kalmasın)
-        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) }; await deleteAvatar(); await deleteMedia("a"); await deleteMedia("c") }
+        if let me = userIdValue { for p in await fetchPosts(of: me) { await deletePost(remoteId: p.id) }; await deleteMedia("a"); await deleteMedia("c") }
         var req = URLRequest(url: Backend.url.appendingPathComponent("rest/v1/rpc/delete_account")); req.httpMethod = "POST"; apply(&req, tok)
         req.httpBody = Data("{}".utf8)
         guard let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 else {
@@ -264,27 +261,6 @@ private enum Keychain {
 
 // MARK: Arayüz
 
-struct AccountCard: View {
-    @ObservedObject var account: AccountStore
-    @State private var show = false
-    var body: some View {
-        Button { show = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: account.signedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus").font(.title3).foregroundStyle(Theme.acc).frame(width: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.profile?.display_name ?? L("Hesap")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                    Text(account.signedIn ? (account.profile == nil ? L("Profilini tamamla") : L("Hesabın açık")) : L("Takip ve ortak harita için Apple ile giriş yap"))
-                        .font(.caption).foregroundStyle(Theme.text2).multilineTextAlignment(.leading)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
-            }
-            .padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }.buttonStyle(.plain)
-        .sheet(isPresented: $show) { AccountSheet(account: account).modifier(AppearanceScheme()) }
-    }
-}
-
 struct AccountSheet: View {
     @ObservedObject var account: AccountStore
     var store: ProfileStore? = nil
@@ -313,7 +289,7 @@ struct AccountSheet: View {
     /// true: kaydedildi (ya da değişiklik yoktu)
     private func performSave() async -> Bool {
         nickError = nil
-        guard await account.save(name: name, mapLabel: account.profile?.map_label ?? "anonymous", visibility: visibility, color: account.profile?.color ?? "#2DD4BF", acceptTerms: terms) else { return false }
+        guard await account.save(name: name, visibility: visibility, color: account.profile?.color ?? "#2DD4BF", acceptTerms: terms) else { return false }
         if bio != (account.profile?.bio ?? "") { await account.saveBio(bio) }
         if !nick.isEmpty && nick != (account.profile?.username ?? "") {
             if let err = await account.saveUsername(nick) { nickError = err; return false }
@@ -365,7 +341,7 @@ struct AccountSheet: View {
 
     private var signInCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("Hesap yalnızca takip etmek, ortak haritada görünmek ve ileride alan oyununa katılmak için gerekir. Hesapsız kullanım aynen sürer.")).font(.subheadline).foregroundStyle(Theme.text2)
+            Text(L("Hesap yalnızca takip etmek, gönderi paylaşmak ve Akış'ı görmek için gerekir. Hesapsız kullanım aynen sürer.")).font(.subheadline).foregroundStyle(Theme.text2)
             SignInWithAppleButton(.continue, onRequest: account.prepare, onCompletion: account.complete)
                 .signInWithAppleButtonStyle(.white).frame(height: 48).clipShape(RoundedRectangle(cornerRadius: 12))
             Text(L("Boy, kilo ve sağlık verilerin hiçbir zaman sunucuya gönderilmez.")).font(.caption).foregroundStyle(Theme.text3)
@@ -499,65 +475,6 @@ struct AccountSheet: View {
     }
 }
 
-/// Keşif sekmesindeki harita ayarları: ortak haritada nasıl göründüğün. Profilden bağımsızdır.
-struct MapSettingsSheet: View {
-    @ObservedObject var account: AccountStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var mapLabel = "anonymous"
-    @State private var color = "#2DD4BF"
-    @State private var askDiscard = false
-    private let palette = ["#2DD4BF", "#F97316", "#60A5FA", "#A78BFA", "#F43F5E", "#FACC15"]
-    private var dirty: Bool { guard let p = account.profile else { return false }; return mapLabel != p.map_label || color != p.color }
-    private func performSave() async -> Bool {
-        guard let p = account.profile else { return false }
-        return await account.save(name: p.display_name, mapLabel: mapLabel, visibility: p.visibility, color: color, acceptTerms: false)
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-            SheetHeader(title: L("Harita ayarları"), close: { if dirty { askDiscard = true } else { dismiss() } }) {
-                SheetSaveButton(enabled: dirty && !account.busy) { Task { if await performSave() { dismiss() } } }
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L("Haritada görünüş")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text2).padding(.horizontal, 4)
-                        OptionTiles(selection: $mapLabel, tint: .blue, options: [
-                            TileOption(value: "anonymous", title: L("Anonim"), icon: "eye.slash.fill"),
-                            TileOption(value: "name", title: L("Adım"), icon: "person.fill")])
-                        Text(mapLabel == "name" ? L("Alanların ortak haritada adınla ve profil fotoğrafınla görünür; dokunanlar profiline gidebilir.") : L("Alanların ortak haritada isimsiz görünür. Adın ve profil fotoğrafın haritada gösterilmez."))
-                            .font(.footnote).foregroundStyle(Theme.text3).padding(.horizontal, 4)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L("Harita rengi")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text2).padding(.horizontal, 4)
-                        HStack(spacing: 14) {
-                            ForEach(palette, id: \.self) { c in
-                                Circle().fill(Color(hex: c)).frame(width: 34, height: 34)
-                                    .overlay(Circle().stroke(Theme.text, lineWidth: color == c ? 3 : 0).padding(-4))
-                                    .onTapGesture { UISelectionFeedbackGenerator().selectionChanged(); color = c }
-                            }
-                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        Text(L("Bu ayarlar yalnızca haritayı etkiler. Profilin ve gönderilerin Profil sekmesindeki ayarlara göre görünür.")).font(.footnote).foregroundStyle(Theme.text3).padding(.horizontal, 4)
-                    }
-                }.padding(16)
-            }
-            }
-            .background(Theme.bg.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .confirmationDialog(L("Değişiklikler kaydedilsin mi?"), isPresented: $askDiscard, titleVisibility: .visible) {
-                Button(L("Kaydet")) { Task { if await performSave() { dismiss() } } }
-                Button(L("Kaydetme"), role: .destructive) { dismiss() }
-                Button(L("Vazgeç"), role: .cancel) {}
-            }
-        }
-        .interactiveDismissDisabled(dirty)
-        .onAppear { if let p = account.profile { mapLabel = p.map_label; color = p.color } }
-    }
-}
-
-/// Engellediklerim: engeli buradan kaldırabilirsin
 struct BlockedListView: View {
     @ObservedObject var account: AccountStore
     @State private var items: [BlockedItem] = []
@@ -603,14 +520,14 @@ extension Color {
 // MARK: - Sosyal: arama, profil, gönderiler, takip yönetimi
 struct PlayerHit: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let visibility: String; let username: String? }
 struct PlayerSummary: Decodable {
-    let display_name: String; let color: String; let visibility: String; let map_label: String
-    let followers: Int; let following: Int; let posts: Int; let cells: Int; let can_see: Bool; let follow_status: String?
+    let display_name: String; let color: String; let visibility: String
+    let followers: Int; let following: Int; let posts: Int; let can_see: Bool; let follow_status: String?
     let bio: String?; let total_km: Double; let longest_km: Double; let total_s: Int; let best_pace: Int?; let username: String?; let revealed: Bool?; let stat_posts: Int?
 }
 struct BlockedItem: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let username: String? }
 /// Bir gönderi: küçük kopya (ızgara) ve tam boy (görüntüleyici) adresleriyle
 struct PostItem: Identifiable { let post: RemotePost; let thumb: URL; let full: URL; var id: String { post.id } }
-struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let map_label: String; let status: String; let username: String?; var mine: String? }
+struct FollowEntry: Decodable, Identifiable, Hashable { let id: String; let display_name: String; let color: String; let status: String; let username: String?; var mine: String? }
 struct RemotePost: Decodable, Identifiable, Hashable {
     let id: String; let media_path: String; let caption: String?; let created_at: String
     let activity_kind: String?; let distance_km: Double?; let duration_s: Int?; let likes: Int; var liked: Bool
@@ -729,25 +646,10 @@ extension AccountStore {
         _ = try? await URLSession.shared.data(for: del)
     }
     var canPost: Bool { profile != nil }
-    /// Profil resmi herkese açık kovada durur; yalnızca haritada adını gösterenlerde yüklenir
-    var canAvatar: Bool { profile?.map_label == "name" }
 }
 
 
-// MARK: - Alan oyunu: istatistik, sıralama, akış
-struct MyStats: Decodable { let owned: Int; let shielded: Int; let enclosed: Int; let next_shield: String?; let rank: Int?; let players: Int }
-struct BoardRow: Decodable, Identifiable { let rank: Int; let id: String; let display_name: String; let color: String; let cells: Int; let is_me: Bool }
-struct FeedItem: Decodable, Identifiable {
-    let id: String; let kind: String; let actor_name: String; let actor_color: String; let n: Int; let cell: Int64?; let created_at: String; let mine: Bool; let about_me: Bool
-    var date: Date? {
-        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: created_at) ?? ISO8601DateFormatter().date(from: created_at)
-    }
-}
 extension AccountStore {
-    func myStats() async -> MyStats? { await rpc("rest/v1/rpc/my_stats", [:], as: [MyStats].self)?.first }
-    func leaderboard(friends: Bool) async -> [BoardRow] { await rpc("rest/v1/rpc/leaderboard", ["scope": friends ? "friends" : "all"], as: [BoardRow].self) ?? [] }
-    func feed() async -> [FeedItem] { await rpc("rest/v1/rpc/feed", [:], as: [FeedItem].self) ?? [] }
     /// Diğer dosyalardan sunucu fonksiyonu çağırmak için (nil: ağ/izin hatası)
     func rpcCall<T: Decodable>(_ path: String, _ body: [String: Any], as t: T.Type) async -> T? { await rpc(path, body, as: t) }
     private func rpc<T: Decodable>(_ path: String, _ body: [String: Any], as: T.Type) async -> T? {
@@ -789,51 +691,9 @@ extension AccountStore {
         var del = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/profile-media/\(Self.mediaPath(me, kind))")); del.httpMethod = "DELETE"
         del.setValue(Backend.key, forHTTPHeaderField: "apikey"); del.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         _ = try? await URLSession.shared.data(for: del)
-        if kind == "a" { await deleteAvatar() }   // eski kovadaki kopya da gitsin, yoksa başkalarına eski fotoğraf görünür
         MediaSigner.shared.forget(me, kind)
     }
-    // MARK: Sezon 1 — sikke ve altıgen alma
-    struct Wallet: Decodable { let earned: Int; let spent: Int; let balance: Int; let cells: Int; let km: Double }
-    struct TCell: Decodable { let cell: String; let owner: String; let name: String; let color: String; let shield_until: String; let mine: Bool
-        var id: UInt64 { UInt64(bitPattern: Int64(cell) ?? 0) }
-        var shieldUntil: Date? { isoDate(shield_until) }
-        var shielded: Bool { (shieldUntil ?? .distantPast) > Date() }
-    }
-    struct TerrRow: Decodable, Identifiable { let user_id: String; let name: String; let color: String; let cells: Int; let me: Bool; var id: String { user_id } }
-    struct ClaimResult: Decodable { let ok: Bool?; let error: String?; let balance: Int?; let cost: Int?; let until: String?; let took: Bool? }
-
-    func wallet() async -> Wallet? { await call("rest/v1/rpc/my_wallet", [:], as: [Wallet].self)?.first }
-    func territoryCells(parents: [UInt64]) async -> [TCell]? {
-        await call("rest/v1/rpc/territory_cells", ["parents": parents.prefix(120).map { String(Int64(bitPattern: $0)) }], as: [TCell].self)
-    }
-    func territoryBoard() async -> [TerrRow] { await call("rest/v1/rpc/territory_board", [:], as: [TerrRow].self) ?? [] }
-    /// Altıgen al: kurallar (sikke, kalkan, komşuluk) sunucuda denetlenir
-    func claim(_ cell: UInt64) async -> ClaimResult? {
-        await call("functions/v1/territory", ["action": "claim", "cell": String(cell, radix: 16)], as: ClaimResult.self)
-    }
-    /// Bir GPS aktivitesinin km'sini sikkeye çevirtir (sunucu rotayı doğrular; aynı aktivite iki kez sayılmaz)
-    func award(id: String, kind: String, points: [[Double]]) async -> Bool {
-        struct R: Decodable { let ok: Bool? }
-        return await call("functions/v1/territory", ["action": "award", "activity_id": id, "kind": kind, "points": points], as: R.self)?.ok == true
-    }
-
     func signMedia(_ paths: [String]) async -> [String: URL] { await signedURLs(paths, bucket: "profile-media") }
-
-    @discardableResult func uploadAvatar(_ jpeg: Data) async -> Bool {
-        guard let tok = await validToken(), let me = userIdValue?.lowercased(), jpeg.count < 1_900_000 else { return false }
-        var up = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/avatars/\(me)/a.jpg")); up.httpMethod = "POST"
-        up.setValue(Backend.key, forHTTPHeaderField: "apikey"); up.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
-        up.setValue("image/jpeg", forHTTPHeaderField: "Content-Type"); up.setValue("true", forHTTPHeaderField: "x-upsert")
-        up.setValue("max-age=120", forHTTPHeaderField: "cache-control")
-        guard let (_, r) = try? await URLSession.shared.upload(for: up, from: jpeg) else { return false }
-        return (r as? HTTPURLResponse)?.statusCode ?? 0 < 300
-    }
-    func deleteAvatar() async {
-        guard let tok = await validToken(), let me = userIdValue?.lowercased() else { return }
-        var del = URLRequest(url: Backend.url.appendingPathComponent("storage/v1/object/avatars/\(me)/a.jpg")); del.httpMethod = "DELETE"
-        del.setValue(Backend.key, forHTTPHeaderField: "apikey"); del.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
-        _ = try? await URLSession.shared.data(for: del)
-    }
 
     @discardableResult func saveBio(_ text: String) async -> Bool {
         guard let me = userIdValue, let tok = await validToken() else { return false }

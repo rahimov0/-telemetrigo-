@@ -49,7 +49,7 @@ final class AppModel: ObservableObject {
     let postSyncer = PostSyncer()
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
-    @Published var tab = Int(QA.value("-qaTab") ?? "") ?? 0   // 0 Özet · 1 Keşif · 2 Profil (QA: -qaTab N)
+    @Published var tab = Int(QA.value("-qaTab") ?? "") ?? 0   // 0 Özet · 1 Akış · 2 Profil (QA: -qaTab N)
     @Published var socialBadge = 0   // okunmamış bildirim sayısı (Profil sekmesinde nokta)
     @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?
@@ -57,24 +57,6 @@ final class AppModel: ObservableObject {
     @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
     @Published var feedLoaded = false        // Akış bir kez açılınca canlı kalır (sekme geçişinde yeniden kurulmasın)
     @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
-    /// Keşif (ortak harita) sekmesi açık mı: sunucudaki app_config'ten gelir, son değer cihazda saklanır
-    @Published var exploreOn = UserDefaults.standard.bool(forKey: "exploreOn") || QA.has("-qaExplore") {
-        didSet { UserDefaults.standard.set(exploreOn, forKey: "exploreOn"); if !exploreOn && tab == 1 { tab = 0 } }
-    }
-
-    /// Sunucu ayarlarını oku (oturum gerekmez). Ağ yoksa son bilinen değer kalır.
-    func loadConfig() {
-        Task { @MainActor in
-            var c = URLComponents(url: Backend.url.appendingPathComponent("rest/v1/app_config"), resolvingAgainstBaseURL: false)!
-            c.queryItems = [URLQueryItem(name: "select", value: "key,value")]
-            var req = URLRequest(url: c.url!); req.setValue(Backend.key, forHTTPHeaderField: "apikey")
-            struct Row: Decodable { let key: String; let value: Bool? }
-            guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300,
-                  let rows = try? JSONDecoder().decode([Row].self, from: d) else { return }
-            if let v = rows.first(where: { $0.key == "explore_enabled" })?.value { exploreOn = v || QA.has("-qaExplore") }
-        }
-    }
-
     /// Video editörünü aç. `lead` verilirse o aktivitenin verisi videoya hazır bağlanır.
     func openVideo(mode: String, lead: Activity?) { videoRoute = VideoRoute(mode: mode, lead: lead) }
 
@@ -102,37 +84,6 @@ final class AppModel: ObservableObject {
         // Okunmamış bildirim noktası: periyodik ve sekme değişince tazelenir
         Publishers.Merge(Timer.publish(every: 90, on: .main, in: .common).autoconnect().map { _ in () }, $tab.map { _ in () })
             .sink { [weak self] _ in self?.refreshSocialBadge() }.store(in: &bag)
-        // Sikke: biten GPS spor aktiviteleri sunucuya gönderilir (sunucu km'yi doğrular, aynı aktiviteyi iki kez saymaz)
-        Publishers.CombineLatest(activity.$activities, profilePub)
-            .debounce(for: .seconds(3), scheduler: DispatchQueue.main)
-            .sink { [weak self] _, _ in self?.awardCoins() }.store(in: &bag)
-        loadConfig()
-    }
-
-    private var coinBusy = false
-    /// Sezon 1 başlangıcı (2026-11-29): öncesindeki aktiviteler sikke vermez
-    static let seasonStart = Date(timeIntervalSince1970: 1_795_910_400)
-    func awardCoins() {
-        Task { @MainActor in
-            guard account.signedIn, account.profile != nil, !coinBusy else { return }
-            var done = Set(UserDefaults.standard.stringArray(forKey: "coinDone") ?? [])
-            let todo = activity.activities.filter { a in
-                a.end != nil && a.manual != true && a.start >= Self.seasonStart && !done.contains(a.id)
-                    && [.walk, .run, .hike, .bike].contains(a.type.kind)
-            }
-            guard !todo.isEmpty else { return }
-            coinBusy = true
-            defer { coinBusy = false }
-            for a in todo.prefix(20) {
-                // En az 3 sn aralıklı noktalar (rota biçimi korunur, istek küçük kalır)
-                var pts: [[Double]] = [], last = -1.0
-                for p in activity.readPoints(a.id) where p.t - last >= 3 && p.t.isFinite && p.la.isFinite && p.lo.isFinite { pts.append([p.t, p.la, p.lo]); last = p.t }
-                if await account.award(id: a.id, kind: a.type.kind.rawValue, points: pts) {
-                    done.insert(a.id); UserDefaults.standard.set(Array(done), forKey: "coinDone")
-                }
-            }
-            NotificationCenter.default.post(name: .walletChanged, object: nil)
-        }
     }
 
     func refreshSocialBadge() {
@@ -186,24 +137,21 @@ struct RootView: View {
     @AppStorage("lang") private var langPref = "auto"
     @EnvironmentObject var model: AppModel
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var phase
     var body: some View {
-        // Özet ve Profil canlı kalır. Yüzen sekme çubuğu içeriğin üstünde durur (alt kenar payı değil): içerik çubuğun arkasına kadar
-        // uzanır ve yarı saydam çubuğun içinden görünür. Her ekran son satırlarını çubuğun altında bırakmamak için kendi alt boşluğunu
-        // `Theme.tabBarSpace` ile verir. Keşif haritası yalnızca açıkken kurulur (gizliyken harita çalışmasın).
+        // Sekmeler canlı kalır (Akış ilk açılışta kurulur). Yüzen sekme çubuğu içeriğin üstünde durur (alt kenar payı değil): içerik
+        // çubuğun arkasına kadar uzanır ve yarı saydam çubuğun içinden görünür. Her ekran son satırlarını çubuğun altında bırakmamak
+        // için kendi alt boşluğunu `Theme.tabBarSpace` ile verir.
         ZStack {
             page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { if model.tab == 1 && model.exploreOn { TerritoryView(account: model.account) } }
+            page(1) { if model.tab == 1 || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
             page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
-            page(3) { if model.tab == 3 || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge, shown: model.exploreOn ? [0, 1, 3, 2] : [0, 3, 2]).environment(\.colorScheme, scheme) }   // harita her zaman koyu: çubuk da okunur kalsın
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge).environment(\.colorScheme, scheme) }
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
         .id(langPref)
         .background(Theme.bg.ignoresSafeArea())
         .overlay(alignment: .top) { UpdateBanner() }
         .fullScreenCover(item: $model.videoRoute) { VideoCover(v: $0).environmentObject(model) }
-        .onChange(of: phase) { _, p in if p == .active { model.loadConfig() } }
     }
     private func page<V: View>(_ i: Int, @ViewBuilder _ v: () -> V) -> some View {
         v().opacity(model.tab == i ? 1 : 0).allowsHitTesting(model.tab == i).accessibilityHidden(model.tab != i)
@@ -214,12 +162,11 @@ struct RootView: View {
 struct FloatingTabBar: View {
     @Binding var selection: Int
     var badge = 0
-    var shown: [Int] = [0, 1, 2]
     @AppStorage("lang") private var langPref = "auto"
-    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Arena"), "hexagon.fill"), (L("Profil"), "person.crop.circle.fill"), (L("Akış"), "rectangle.stack.fill")] }
+    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Akış"), "rectangle.stack.fill"), (L("Profil"), "person.crop.circle.fill")] }
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(shown, id: \.self) { i in
+            ForEach(items.indices, id: \.self) { i in
                 Button {
                     if selection != i { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                     selection = i
@@ -241,6 +188,6 @@ struct FloatingTabBar: View {
         .padding(5)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-        .padding(.horizontal, shown.count <= 3 ? 40 : 24).padding(.top, 6).padding(.bottom, 4)
+        .padding(.horizontal, 40).padding(.top, 6).padding(.bottom, 4)
     }
 }

@@ -3,7 +3,7 @@ import CryptoKit
 import UIKit
 
 /// Profildeki gönderileri ve profil resmini sunucuyla eşler: kilitsiz (ızgara sekmesi) olanlar yüklenir, kilitlenenler sunucudan kaldırılır.
-/// Yükleme yalnızca giriş yapmış ve adını gösteren hesapta çalışır; başarısız olursa bir sonraki değişiklikte yeniden denenir.
+/// Yükleme yalnızca giriş yapmış ve profili olan hesapta çalışır; başarısız olursa bir sonraki değişiklikte yeniden denenir.
 final class PostSyncer {
     private var busy = false
     private var again = false
@@ -49,9 +49,6 @@ final class PostSyncer {
     /// Profil fotoğrafı ve kapak: hesap açıksa özel kovaya yüklenir (görünürlüğü sunucu kuralları belirler); silinince kaldırılır
     @MainActor private func syncMedia(store: ProfileStore, account: AccountStore) async {
         guard let uid = account.userIdValue, account.profile != nil else { return }
-        // Eski herkese açık kovadaki kopya bir kez temizlenir
-        let lk = "legacyAvatarDel_" + uid
-        if !UserDefaults.standard.bool(forKey: lk) { await account.deleteAvatar(); UserDefaults.standard.set(true, forKey: lk) }
         await syncOne("a", store.avatar, 0.85, uid, account)
         await syncOne("c", store.cover, 0.8, uid, account)
     }

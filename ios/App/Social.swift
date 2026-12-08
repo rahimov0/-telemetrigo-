@@ -40,7 +40,7 @@ struct PlayerSearchSheet: View {
                         }.buttonStyle(.plain)
                     }
                     if hits.isEmpty && searched && q.trimmingCharacters(in: .whitespaces).count >= 2 {
-                        Text(L("Sonuç yok. Yalnızca adını gösteren kullanıcılar bulunur.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 20)
+                        Text(L("Sonuç yok.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 20)
                     }
                 }
             }
@@ -66,7 +66,7 @@ struct FollowListSheet: View {
         case remove(FollowEntry), unfollow(FollowEntry), block(FollowEntry)
         var entry: FollowEntry { switch self { case .remove(let e), .unfollow(let e), .block(let e): return e } }
         var id: String { switch self { case .remove(let e): return "r" + e.id; case .unfollow(let e): return "u" + e.id; case .block(let e): return "b" + e.id } }
-        var title: String { switch self { case .remove: return L("Takipçi çıkarılsın mı?"); case .unfollow: return L("Takipten çıkılsın mı?"); case .block: return L("Bu oyuncu engellensin mi?") } }
+        var title: String { switch self { case .remove: return L("Takipçi çıkarılsın mı?"); case .unfollow: return L("Takipten çıkılsın mı?"); case .block: return L("Bu kişi engellensin mi?") } }
         var button: String { switch self { case .remove: return L("Çıkar"); case .unfollow: return L("Takibi bırak"); case .block: return L("Engelle") } }
     }
     private var title: String { kind == "requests" ? L("Takip istekleri") : L("Takip") }
@@ -102,7 +102,7 @@ struct FollowListSheet: View {
         HStack(spacing: 12) {
             Button { open = e } label: {
                 HStack(spacing: 12) {
-                    AvatarView(uid: e.map_label == "name" ? e.id : nil, name: e.display_name, color: e.color, size: 44)
+                    AvatarView(uid: e.id, name: e.display_name, color: e.color, size: 44)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(e.display_name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                         if let u = e.username, !u.isEmpty { Text("@" + u).font(.footnote).foregroundStyle(Theme.text2).lineLimit(1) }
@@ -226,14 +226,14 @@ struct PlayerProfileView: View {
                 .modifier(AppearanceScheme())
         }
         .confirmationDialog(L("Şikâyet nedeni"), isPresented: $reportOpen, titleVisibility: .visible) {
-            ForEach([L("Uygunsuz ad ya da fotoğraf"), L("Uygunsuz içerik"), L("Sahte konum / hile"), L("Taciz"), L("Diğer")], id: \.self) { r in
+            ForEach([L("Uygunsuz ad ya da fotoğraf"), L("Uygunsuz içerik"), L("Sahte ya da yanıltıcı içerik"), L("Taciz"), L("Diğer")], id: \.self) { r in
                 Button(r) { Task { note = await account.report(uid, reason: r) ? L("Şikâyetin alındı. Teşekkürler.") : L("Şikâyet gönderilemedi.") } }
             }
         }
-        .alert(L("Bu oyuncu engellensin mi?"), isPresented: $blockOpen) {
+        .alert(L("Bu kişi engellensin mi?"), isPresented: $blockOpen) {
             Button(L("Engelle"), role: .destructive) { Task { if await account.block(uid) { dismiss() } else { note = L("Engellenemedi.") } } }
             Button(L("Vazgeç"), role: .cancel) {}
-        } message: { Text(L("Birbirinizin alanlarını ve profillerini göremezsiniz.")) }
+        } message: { Text(L("Birbirinizin profillerini ve gönderilerini göremezsiniz.")) }
         .confirmationDialog(status == "pending" ? L("Takip isteği geri çekilsin mi?") : L("Takipten çıkılsın mı?"), isPresented: $confirmUnfollow, titleVisibility: .visible) {
             Button(status == "pending" ? L("İsteği geri çek") : L("Takibi bırak"), role: .destructive) { Task { await toggleFollow() } }
         }
@@ -283,10 +283,8 @@ struct PlayerProfileView: View {
             }.padding(.horizontal, 20)
             VStack(alignment: .leading, spacing: 6) {
                 if let b = s.bio, !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true) }
-                HStack(spacing: 12) {
-                    Label(s.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: s.visibility == "open" ? "globe" : "lock.fill")
-                    Label(LF("%d alan", s.cells), systemImage: "hexagon.fill")
-                }.font(.footnote).foregroundStyle(Theme.text3)
+                Label(s.visibility == "open" ? L("Açık profil") : L("Kapalı profil"), systemImage: s.visibility == "open" ? "globe" : "lock.fill")
+                    .font(.footnote).foregroundStyle(Theme.text3)
             }.padding(.horizontal, 20)
         }
     }

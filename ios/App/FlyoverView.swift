@@ -401,8 +401,8 @@ struct FlyoverView: View {
                 Button { if playing { base = progress(at: Date()); playing = false }; showStyle = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle()) }
                 if (track?.totalDistance ?? 0) / 1000 <= 5 {
                     Menu {
-                        ForEach([30.0, 60.0], id: \.self) { s in Button("\(Int(s)) sn") { let cur = progress(at: Date()); seconds = s; if playing { start(from: cur) } } }
-                    } label: { Text("\(Int(seconds)) sn").font(.subheadline.weight(.bold)).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle()) }
+                        ForEach(durations, id: \.self) { s in Button("\(Int(s)) " + L("sn")) { let cur = progress(at: Date()); seconds = s; if playing { start(from: cur) } } }
+                    } label: { Text("\(Int(seconds)) " + L("sn")).font(.subheadline.weight(.bold)).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle()) }
                 }
             }.foregroundStyle(.white).buttonStyle(.plain).frame(maxWidth: .infinity)
         }

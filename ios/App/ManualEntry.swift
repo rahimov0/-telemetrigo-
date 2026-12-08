@@ -2,7 +2,7 @@ import SwiftUI
 import KrovaCore
 
 /// "Aktivite gir": koşu bandı, saatten ya da başka bir uygulamadan gelen bilgi, açılmayı unutulan kayıt.
-/// Rota olmadığı için haritaya ve alan oyununa girmez, Apple Sağlık'a yazılmaz.
+/// Rotası yoktur ve Apple Sağlık'a yazılmaz.
 struct ManualEntrySheet: View {
     @ObservedObject var act: ActivityRecorder
     var editing: Activity? = nil
@@ -68,7 +68,7 @@ struct ManualEntrySheet: View {
                         }
                     }
                     if let p = problem { Text(p).font(.footnote).foregroundStyle(Theme.err).frame(maxWidth: .infinity, alignment: .leading) }
-                    Text(L("Elle girilen aktiviteler haritaya ve alan oyununa girmez; Apple Sağlık'a yazılmaz. Kalori boşsa kilona göre tahmin edilir."))
+                    Text(L("Elle girilen aktiviteler Apple Sağlık'a yazılmaz. Kalori boşsa kilona göre tahmin edilir."))
                         .font(.footnote).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(16).padding(.bottom, 24)
             }

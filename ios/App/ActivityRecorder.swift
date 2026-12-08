@@ -63,8 +63,7 @@ struct Activity: Codable, Identifiable, Hashable {
     var baro: Bool? = nil        // yükseliş barometreden mi
     var cutReason: String? = nil // "vehicle" (araca binilen noktada) / "idle" (hareketsiz kalınan noktada) kesildiyse
     var preview: [[Double]]? = nil   // rota küçük resmi için seyreltilmiş [enlem, boylam]
-    var share: ShareMode? = nil      // harita paylaşım seçimi (yoksa: eski kayıt, "sadece ben")
-    var manual: Bool? = nil          // elle girilen aktivite: rota yok, haritaya ve alan oyununa girmez
+    var manual: Bool? = nil          // elle girilen aktivite: rota yok, Apple Sağlık'a yazılmaz
     var kcalManual: Double? = nil    // elle girilen kalori (yoksa formülle hesaplanır)
     var gpxName: String { "Aktivite_\(Session.nameFmt.string(from: start)).gpx" }
 }
@@ -125,11 +124,6 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var speed: Double?          // m/s (anlık, yumuşatılmış)
     @Published var accuracy: Double?
     @Published var activities: [Activity] = []
-    /// Yeni kayıtlar için harita seçimi (kayıt öncesi seçilir, son seçim hatırlanır). Herkese açık seçenek hesap gelince açılır.
-    @Published var nextShare: ShareMode = {
-        let m = ShareMode(rawValue: UserDefaults.standard.string(forKey: "nextShare") ?? "") ?? .personal
-        return m == .shared ? .personal : m
-    }() { didSet { UserDefaults.standard.set(nextShare.rawValue, forKey: "nextShare") } }
     @Published var route: [CLLocationCoordinate2D] = []
     @Published var lastNote: String?
     @Published var autoEnded = 0                      // otomatik bitince artar: kayıt ekranı kapansın
@@ -206,7 +200,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     func start() {
         guard state == .idle else { return }
         if lm.authorizationStatus == .notDetermined { lm.requestWhenInUseAuthorization() }
-        let a = Activity(id: UUID().uuidString, type: type, start: Date(), share: nextShare)
+        let a = Activity(id: UUID().uuidString, type: type, start: Date())
         FileManager.default.createFile(atPath: pointsURL(a.id).path, contents: nil)
         handle = try? FileHandle(forWritingTo: pointsURL(a.id))
         engine = DistanceEngine(kind: type.kind)
@@ -294,16 +288,10 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         activities[i].type = t
         saveMeta(activities[i]); writeGPX(activities[i], readPoints(id))
     }
-    /// Aktivitenin harita seçimini değiştirir (sonradan da geçerli): Keşif hücreleri buna göre eklenir ya da çıkar
-    func setShare(_ id: String, to m: ShareMode) {
-        guard let i = activities.firstIndex(where: { $0.id == id }) else { return }
-        activities[i].share = m
-        saveMeta(activities[i])
-    }
-    /// Elle girilen aktivite (koşu bandı, saat verisi, kayıt unutulan antrenman). Rotası yoktur; haritaya girmez ve Sağlık'a yazılmaz.
+    /// Elle girilen aktivite (koşu bandı, saat verisi, kayıt unutulan antrenman). Rotası yoktur ve Sağlık'a yazılmaz.
     @discardableResult
     func saveManual(id: String? = nil, type: ActType, start: Date, duration: Double, distance: Double, kcal: Double?) -> Activity {
-        var a = Activity(id: id ?? UUID().uuidString, type: type, start: start, share: .off)
+        var a = Activity(id: id ?? UUID().uuidString, type: type, start: start)
         a.end = start.addingTimeInterval(duration)
         a.distance = distance; a.moving = duration; a.maxSpeed = distance / max(duration, 1)
         a.manual = true; a.kcalManual = kcal

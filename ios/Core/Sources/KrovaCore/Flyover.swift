@@ -9,7 +9,6 @@ public struct FlyoverTrack: Sendable {
     }
     public let samples: [Sample]
     public var totalDistance: Double { samples.last?.dist ?? 0 }
-    public var totalTime: Double { samples.last?.time ?? 0 }
 
     public static func meters(_ a: (Double, Double), _ b: (Double, Double)) -> Double {
         let r = 6_371_000.0, p1 = a.0 * .pi / 180, p2 = b.0 * .pi / 180

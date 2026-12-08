@@ -35,8 +35,6 @@ public struct DistanceEngine: Sendable {
     private var lastDoppler: (t: Double, v: Double)?
     private let window = 8.0
 
-    /// Hız verisinin geçerli olduğu ölçüm oranı (düşükse arayüz "GPS hız verisi yok, mesafe tahmini" uyarısı gösterir)
-    public var dopplerRatio: Double { let n = dopplerFixes + chordFixes; return n == 0 ? 1 : Double(dopplerFixes) / Double(n) }
 
     public init(kind: ActivityKind) { self.kind = kind }
 

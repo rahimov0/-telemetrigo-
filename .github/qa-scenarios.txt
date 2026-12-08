@@ -1,3 +1,10 @@
-giris_arena|-qaLogin -qaExplore -qaTab 1 -qaNoHelp|10
-giris_akis|-qaLogin -qaExplore -qaTab 3|10
-ozet|-qaExplore -qaTab 0|0
+ozet|-qaTab 0|0|tr
+ozet_en|-qaTab 0|0|en
+akis|-qaLogin -qaTab 1|10|tr
+profil|-qaLogin -qaPosts -qaTab 2|10|tr
+profil_en|-qaLogin -qaPosts -qaTab 2|10|en
+gonderi|-qaLogin -qaPosts -qaTab 2 -qaPost|8|tr
+aciklama|-qaLogin -qaPosts -qaTab 2 -qaPost -qaCaption|8|tr
+aciklama_en|-qaLogin -qaPosts -qaTab 2 -qaPost -qaCaption|8|en
+kayit_en|-qaTab 0 -qaOpen record|0|en
+elle_en|-qaTab 0 -qaOpen manual|0|en

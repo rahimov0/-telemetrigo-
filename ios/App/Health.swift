@@ -26,7 +26,6 @@ final class HealthManager: ObservableObject {
     /// Kaloriyi Sağlık'a yazmayı kapatmak: saat zaten ölçüyorsa çift sayılmasın
     @Published var writeEnergy = UserDefaults.standard.object(forKey: "healthWriteEnergy") as? Bool ?? true { didSet { UserDefaults.standard.set(writeEnergy, forKey: "healthWriteEnergy") } }
     @Published var stepsToday: Int = 0
-    @Published var distToday: Double = 0
     @Published var week: [(day: Date, steps: Int)] = []
     @Published var lastError: String?
 

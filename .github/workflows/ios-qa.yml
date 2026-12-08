@@ -30,16 +30,16 @@ jobs:
           xcrun simctl privacy $UDID grant location-always tr.rahimov.telemetrigo || true
           xcrun simctl privacy $UDID grant photos tr.rahimov.telemetrigo || true
           xcrun simctl location $UDID set 40.9905,29.0255 || true   # Kadıköy
-          # ad|bayraklar|ilk bekleme|ikinci görüntü (0 = yok)
-          while IFS='|' read -r name flags wait2; do
+          # ad|bayraklar|ikinci görüntü için bekleme (0 = yok)|dil (tr/en, boşsa tr)
+          while IFS='|' read -r name flags wait2 lang; do
             [ -z "$name" ] && continue
+            lang=${lang:-tr}; [ "$lang" = "en" ] && loc=en_GB || loc=tr_TR
             xcrun simctl terminate $UDID tr.rahimov.telemetrigo || true
-            xcrun simctl launch $UDID tr.rahimov.telemetrigo -AppleLanguages "(tr)" -AppleLocale tr_TR -qaSeed $flags
+            xcrun simctl launch $UDID tr.rahimov.telemetrigo -AppleLanguages "($lang)" -AppleLocale $loc -qaSeed $flags
             sleep 6; xcrun simctl io $UDID screenshot shots/${name}.png
             if [ "$wait2" != "0" ]; then sleep $wait2; xcrun simctl io $UDID screenshot shots/${name}_2.png; fi
             pgrep -fl "TelemetriGo.app/TelemetriGo" > /dev/null && echo "$name: çalışıyor" || echo "$name: ÇÖKTÜ" | tee -a shots/cokme.txt
           done < ../.github/qa-scenarios.txt
-          D=$(xcrun simctl get_app_container $UDID tr.rahimov.telemetrigo data 2>/dev/null) && cp "$D"/Documents/water.* shots/ 2>/dev/null || true
           sleep 20
           find ~/Library/Logs/DiagnosticReports -name "*.ips" -newer /tmp/qa_start -exec cp {} shots/ \; 2>/dev/null || true
           ls shots

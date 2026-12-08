@@ -72,21 +72,6 @@ enum Cal {
     static func active(_ a: Activity) -> Double? { a.kcalManual ?? active(a.type, dist: a.distance, moving: a.moving) }
 }
 
-// MARK: Hedef halkası
-struct GoalRing: View {
-    let value: Double, goal: Double
-    let color: Color, icon: String
-    var size: CGFloat = 78
-    var body: some View {
-        let f = goal > 0 ? min(value / goal, 1) : 0
-        ZStack {
-            Circle().stroke(color.opacity(0.22), lineWidth: 10)
-            Circle().trim(from: 0, to: max(f, 0.004)).stroke(color, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
-            Image(systemName: icon).font(.system(size: size * 0.27, weight: .bold)).foregroundStyle(color)
-        }.frame(width: size, height: size)
-    }
-}
-
 /// Parlak halka: renk geçişli (açıktan koyuya) dolgu, uçta ışıltılı nokta, yumuşak parıltı ve ortada simge. Hedef dolunca tam parlar.
 struct GlowRing: View {
     let value: Double, goal: Double

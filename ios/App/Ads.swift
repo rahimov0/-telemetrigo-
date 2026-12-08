@@ -8,7 +8,6 @@ import UserMessagingPlatform
 @MainActor
 final class FlyoverAd: NSObject, GADFullScreenContentDelegate {
     static let shared = FlyoverAd()
-    static let appID = "ca-app-pub-6811894230993861~5958730531"        // KROVA (AdMob) — Info.plist'te de aynı
     private static let realUnit = "ca-app-pub-6811894230993861/9051797732"   // "Flyover Kayit Sonrasi Gecis"
     private static let testUnit = "ca-app-pub-3940256099942544/4411468910"   // Google test geçiş reklamı
     /// App Store sürümünde makbuz "receipt", TestFlight'ta "sandboxReceipt" olur

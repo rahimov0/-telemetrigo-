@@ -12,6 +12,7 @@
 12_detay_alt_koyu|-qaTab 0 -qaDetail -qaBottom|0|tr|dark
 13_detay_en|-qaTab 0 -qaDetail -qaBottom|0|en|light
 14_editor|-qaTab 0 -qaDetail -qaPhoto|4|tr|light
+15a_profil_cikis|-qaTab 2|0|tr|light
 15_akis|-qaLogin -qaTab 1|6|tr|light
 16_akis_koyu|-qaLogin -qaTab 1|6|tr|dark
 17_profil|-qaLogin -qaPosts -qaTab 2|6|tr|light
@@ -21,4 +22,3 @@
 21_bildirim|-qaLogin -qaTab 2 -qaNotif|6|tr|light
 22_duzenle|-qaLogin -qaTab 2 -qaEdit|6|tr|light
 23_ara|-qaLogin -qaTab 2 -qaSearch|6|tr|light
-24_profil_cikis|-qaTab 2|0|tr|light

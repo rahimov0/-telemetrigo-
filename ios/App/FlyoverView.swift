@@ -66,6 +66,7 @@ struct FlyoverView: View {
     let a: Activity
     let points: [TrackPoint]
     @State private var track: FlyoverTrack?
+    @State private var k = FlyoverTrack.Scale(dist: 1, moving: 1, gain: 1)   // ekrandaki değerler aktivitenin toplamlarına eşitlenir
     @State private var playing = false
     @State private var t0 = Date()
     @State private var base = 0.0
@@ -89,6 +90,8 @@ struct FlyoverView: View {
     @State private var adAfterMessage = false
 
     private let orange = Color(red: 1.0, green: 0.353, blue: 0.122)
+    /// Videonun sonunda toplam değerlerin ekranda kalma süresi (sn)
+    static let endHold = 3.0
 
     var body: some View {
         ZStack {
@@ -112,6 +115,7 @@ struct FlyoverView: View {
             follow = f
             // Yön, kameranın önündeki yola göre ve hızlı virajları geriden izlemeyecek kadar kısa pencereyle
             track = FlyoverTrack(points: pts, lookMeters: f * 0.3, smoothMeters: f * 0.12)
+            if let tr = track { k = tr.scale(distance: a.distance, moving: a.moving, gain: a.gain) }
             seconds = first.totalDistance / 1000 <= 5 ? 30 : 60
             try? await Task.sleep(nanoseconds: 900_000_000)
             start(from: 0)
@@ -119,7 +123,7 @@ struct FlyoverView: View {
         .statusBarHidden()
         .onChange(of: done) { _, d in
             if d && warming { warming = false; seconds = savedSeconds; base = 0; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { startRecord() } }
-            else if d && recording { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { stopRecord() } }
+            else if d && recording { DispatchQueue.main.asyncAfter(deadline: .now() + Self.endHold) { stopRecord() } }   // son karede özet bir süre kalsın
         }
         .alert(L("Flyover"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button(L("Tamam")) {
@@ -201,12 +205,13 @@ struct FlyoverView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         ov.onCancel = { cancelExport = true }
         let total = max(2, Int(seconds * Double(fps)))
+        let all = total + Int(Self.endHold * Double(fps))      // sonda özet kareleri: video yarım değerle bitmesin
         Task { @MainActor in
             defer { ov.close(); exporting = false; UIApplication.shared.isIdleTimerDisabled = false }
             do {
-                let url = try await FlyoverExporter.render(frames: total, fps: fps, wait: wait,
-                    step: { i in base = Double(i) / Double(total - 1) },
-                    progress: { n in ov.update(n * 100 / total) },
+                let url = try await FlyoverExporter.render(frames: all, fps: fps, wait: wait,
+                    step: { i in base = min(1, Double(i) / Double(total - 1)) },
+                    progress: { n in ov.update(n * 100 / all) },
                     cancelled: { cancelExport })
                 base = 1; done = true
                 saveToPhotos(url)
@@ -270,7 +275,7 @@ struct FlyoverView: View {
         let pos = tr.state(at: p)
         let route = tr.path(upTo: p).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
         let all = tr.samples.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-        let v = tr.speed(at: p)
+        let v = tr.speed(at: p) * k.dist / max(k.moving, 0.01)
         let cam = camera(tr, p: p)
         let rc = FlyPalette.color(routeKey)
         return ZStack {
@@ -292,8 +297,9 @@ struct FlyoverView: View {
                 if showSign { KrovaSignature(height: 30) }
                 Text(a.type.title(a.start)).font(.subheadline.weight(.semibold)).foregroundStyle(FlyPalette.color(textKey))
                 HStack(alignment: .top) {
-                    ForEach(stats) { st in statView(st, pos: pos, v: v) }
+                    ForEach(stats) { st in statView(st, pos: pos, v: v, end: p >= 1) }
                 }.padding(.horizontal, 16)
+                .animation(.easeInOut(duration: 0.3), value: p >= 1)
                 Spacer()
                 if warming { Text(L("Harita hazırlanıyor…")).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 10)
                     .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white).padding(.bottom, 24) }
@@ -309,18 +315,25 @@ struct FlyoverView: View {
         switch fontKey { case "std": return .default; case "mono": return .monospaced; case "serif": return .serif; default: return .rounded }
     }
 
-    private func statView(_ st: FlyStat, pos: FlyoverTrack.Sample, v: Double) -> some View {
+    /// Değerler aktivitenin toplamlarına eşitlenmiş ölçekle gösterilir; `end` (son kare) olunca hız/tempo yerine ortalaması gelir,
+    /// mesafe, süre ve yükseliş zaten toplama ulaşmıştır: video aktivitenin sonucuyla biter.
+    private func statView(_ st: FlyStat, pos: FlyoverTrack.Sample, v: Double, end: Bool) -> some View {
         let pace = a.type.pace
+        let dist = end ? a.distance : pos.dist * k.dist
+        let moving = end ? a.moving : pos.moving * k.moving
+        let avg = a.distance / max(a.moving, 1)
+        let sp = end ? avg : v
         let (val, unit): (String, String) = {
             switch st {
-            case .speed: return (pace ? Fmt.pace(v) : Fmt.num(Units.speed(v), 1), pace ? Units.paceUnit : (Units.imperial ? "mph" : "km/sa"))
-            case .gain: return (Fmt.num(Units.elev(pos.gain)), Units.elevUnit)
-            case .dist: return (Fmt.num(pos.dist / Units.distDiv, pos.dist < 10_000 ? 2 : 1), Units.distUnit)
-            case .time: return (Fmt.dur(pos.time), "")
+            case .speed: return (pace ? Fmt.pace(sp) : Fmt.num(Units.speed(sp), 1), pace ? Units.paceUnit : Units.speedUnit)
+            case .gain: return (Fmt.num(Units.elev(end ? a.gain : pos.gain * k.gain)), Units.elevUnit)
+            case .dist: return (Fmt.num(dist / Units.distDiv, dist < 10_000 ? 2 : 1), Units.distUnit)
+            case .time: return (Fmt.dur(moving), "")
             case .alt: return (Fmt.num(Units.elev(pos.ele)), Units.elevUnit)
             }
         }()
-        return stat(st.title(pace: pace), val, unit, big: stats.count <= 3)
+        let title = end && st == .speed ? (pace ? L("Ort. tempo") : L("Ort. hız")) : st.title(pace: pace)
+        return stat(title, val, unit, big: stats.count <= 3)
     }
 
     private func stat(_ label: String, _ value: String, _ unit: String, big: Bool) -> some View {

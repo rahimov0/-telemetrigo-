@@ -30,4 +30,17 @@ final class FlyoverTests: XCTestCase {
         let t = FlyoverTrack(points: line(north: true))!
         XCTAssertGreaterThan(t.state(at: 1).gain, 40)
     }
+
+    func testMovingSkipsPausesAndScaleMatchesTotals() {
+        // 0–24 arası 5 sn aralık, sonra 120 sn duraklama, sonra yine 5 sn aralık
+        let pts = (0..<50).map { i in FlyoverTrack.Input(lat: 41 + Double(i) * 0.0002, lon: 29, t: Double(i) * 5 + (i >= 25 ? 120 : 0), ele: Double(i)) }
+        let t = FlyoverTrack(points: pts)!
+        XCTAssertEqual(t.state(at: 1).time, 365, accuracy: 1)
+        XCTAssertEqual(t.state(at: 1).moving, 240, accuracy: 1)     // 125 sn'lik boşluk sayılmaz
+        let k = t.scale(distance: t.totalDistance * 1.1, moving: 300, gain: 60)
+        XCTAssertEqual(t.state(at: 1).dist * k.dist, t.totalDistance * 1.1, accuracy: 0.5)
+        XCTAssertEqual(t.state(at: 1).moving * k.moving, 300, accuracy: 0.5)
+        XCTAssertEqual(t.state(at: 1).gain * k.gain, 60, accuracy: 0.5)
+        XCTAssertEqual(t.scale(distance: t.totalDistance * 5, moving: 0, gain: 0).dist, 1)   // saçma oran yok sayılır
+    }
 }

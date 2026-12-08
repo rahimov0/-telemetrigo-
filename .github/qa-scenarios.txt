@@ -1,15 +1,2 @@
-01_hafta|-qaTab 0 -qaPeriod week|0|tr|light
-02_ay|-qaTab 0 -qaPeriod month|0|tr|light
-03_yil_koyu|-qaTab 0 -qaPeriod year|0|tr|dark
-04_surus|-qaTab 0 -ozetGroup drive|0|tr|light
-05_ozet_en|-qaTab 0 -ozetGroup sport|0|en|light
-06_kalori_link|-qaTab 0 -qaDetail|0|tr|light
-07_editor|-qaTab 0 -qaDetail -qaPhoto|6|tr|light
-08_flyover|-qaTab 0 -qaDetail -qaFlyover|6|tr|light
-09_kayit_en|-qaTab 0 -qaOpen record|0|en|dark
-10_ayarlar_en|-qaTab 0 -qaOpen settings|0|en|light
-11_hedef|-qaTab 0 -qaGoal|0|tr|dark
-12_profil|-qaLogin -qaPosts -qaTab 2|6|tr|light
-13_gonderi|-qaLogin -qaPosts -qaTab 2 -qaPost|6|tr|light
-14_ara|-qaLogin -qaTab 2 -qaSearch|4|tr|light
-15_ara_koyu|-qaLogin -qaTab 2 -qaSearch|4|en|dark
+fly|-qaTab 0 -qaDetail -qaFlyover|42|tr|light
+fly_en|-qaTab 0 -qaDetail -qaFlyover|42|en|light

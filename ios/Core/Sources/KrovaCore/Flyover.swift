@@ -2,7 +2,10 @@ import Foundation
 
 /// Flyover için rotanın mesafeye göre eşit aralıklı örneklenmiş hâli: kamera sabit hızla ilerler, durağan anlar videoyu bekletmez.
 public struct FlyoverTrack: Sendable {
-    public struct Sample: Sendable { public var lat, lon, dist, time, ele, gain, heading: Double }
+    public struct Sample: Sendable {
+        public var lat, lon, dist, time, ele, gain, heading: Double
+        public var moving: Double = 0     // hareket süresi (duraklamalar ve sinyal boşlukları hariç), sn
+    }
     public struct Input: Sendable {
         public var lat, lon, t: Double; public var ele: Double?
         public init(lat: Double, lon: Double, t: Double, ele: Double? = nil) { self.lat = lat; self.lon = lon; self.t = t; self.ele = ele }
@@ -25,8 +28,12 @@ public struct FlyoverTrack: Sendable {
     /// lookMeters / smoothMeters: kameranın baktığı ileri mesafe ve yön yumuşatma penceresi (metre). Verilmezse rotanın uzunluğuna göre.
     public init?(points: [Input], count: Int? = nil, lookMeters: Double? = nil, smoothMeters: Double? = nil) {
         guard points.count >= 2 else { return nil }
-        var cum = [0.0]
-        for i in 1..<points.count { cum.append(cum[i - 1] + Self.meters((points[i - 1].lat, points[i - 1].lon), (points[i].lat, points[i].lon))) }
+        var cum = [0.0], mv = [0.0]
+        for i in 1..<points.count {
+            cum.append(cum[i - 1] + Self.meters((points[i - 1].lat, points[i - 1].lon), (points[i].lat, points[i].lon)))
+            let dt = points[i].t - points[i - 1].t
+            mv.append(mv[i - 1] + (dt > 0 && dt < 30 ? dt : 0))   // daha uzun boşluk: duraklatma
+        }
         guard let total = cum.last, total > 5 else { return nil }
         let n = max(count ?? min(1200, max(400, Int(total / 15))), 20), spacing = total / Double(n - 1)
         var raw: [Sample] = []
@@ -41,7 +48,8 @@ public struct FlyoverTrack: Sendable {
             if let e = a.ele, let f = b.ele { lastEle = e + (f - e) * u } else if let e = a.ele ?? b.ele { lastEle = e }
             acc.add(lastEle)
             raw.append(Sample(lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u, dist: d,
-                              time: (a.t + (b.t - a.t) * u) - points[0].t, ele: lastEle, gain: acc.gain, heading: 0))
+                              time: (a.t + (b.t - a.t) * u) - points[0].t, ele: lastEle, gain: acc.gain, heading: 0,
+                              moving: mv[j] + (mv[j + 1] - mv[j]) * u))
         }
         // Yön: ileriye bakan ortalama; ani dönüşlerde kamera sallanmasın diye birim vektörlerle yumuşatılır
         let look = lookMeters.map { max(2, Int($0 / spacing)) } ?? max(4, n / 25)
@@ -67,7 +75,7 @@ public struct FlyoverTrack: Sendable {
         var dh = b.heading - a.heading; if dh > 180 { dh -= 360 } else if dh < -180 { dh += 360 }
         return Sample(lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u, dist: a.dist + (b.dist - a.dist) * u,
                       time: a.time + (b.time - a.time) * u, ele: a.ele + (b.ele - a.ele) * u, gain: a.gain + (b.gain - a.gain) * u,
-                      heading: (a.heading + dh * u + 360).truncatingRemainder(dividingBy: 360))
+                      heading: (a.heading + dh * u + 360).truncatingRemainder(dividingBy: 360), moving: a.moving + (b.moving - a.moving) * u)
     }
     /// O ana kadar çizilecek rota noktaları (son nokta ara değerli)
     public func path(upTo p: Double) -> [(lat: Double, lon: Double)] {
@@ -77,6 +85,17 @@ public struct FlyoverTrack: Sendable {
         let s = state(at: p); out.append((lat: s.lat, lon: s.lon))
         return out
     }
+    /// Ekrandaki değerleri aktivitenin kendi toplamlarına eşitleyen çarpanlar (uygulamanın ölçtüğü mesafe, hareket süresi, yükseliş).
+    /// Böylece videonun sonunda görünen değerler aktivite ekranındakilerle birebir aynı olur. Oran makul değilse 1.
+    public struct Scale: Sendable { public let dist, moving, gain: Double }
+    public func scale(distance: Double, moving: Double, gain: Double) -> Scale {
+        let last = samples.last
+        let kd = (last?.dist ?? 0) > 0 && distance > 0 ? distance / last!.dist : 1
+        let km = (last?.moving ?? 0) > 0 && moving > 0 ? moving / last!.moving : 1
+        let kg = (last?.gain ?? 0) > 0 ? gain / last!.gain : 0
+        return Scale(dist: kd > 0.5 && kd < 2 ? kd : 1, moving: km > 0.3 && km < 3 ? km : 1, gain: max(0, kg))
+    }
+
     /// Son `seconds` saniyedeki ortalama hız (m/s): ekrandaki canlı tempo/hız
     public func speed(at p: Double, window seconds: Double = 20) -> Double {
         let now = state(at: p)

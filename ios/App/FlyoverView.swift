@@ -366,7 +366,7 @@ struct FlyoverView: View {
                 }
                 Section(L("Rota rengi")) { swatches($routeKey) }
                 Section { Toggle(L("KROVA imzası"), isOn: $showSign) }
-                Section(footer: Text(L("Kapalıyken harita düz görünür: rota çizgisi ve nokta binaların arkasında kalıp kaybolmaz, video akıcı olur."))) { Toggle("3D bina ve arazi", isOn: $fly3D) }
+                Section(footer: Text(L("Kapalıyken harita düz görünür: rota çizgisi ve nokta binaların arkasında kalıp kaybolmaz, video akıcı olur."))) { Toggle(L("3D bina ve arazi"), isOn: $fly3D) }
             }
             .navigationTitle(L("Görünüm"))
             .navigationBarTitleDisplayMode(.inline)

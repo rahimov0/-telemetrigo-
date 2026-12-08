@@ -426,18 +426,19 @@ struct ProfileTab: View {
         .accessibilityLabel(cover ? L("Kapak fotoğrafını değiştir") : L("Profil fotoğrafını değiştir"))
     }
     private func statColumn(_ v: String, _ l: String, _ tap: (() -> Void)?) -> some View {
+        // Dokunulamayan sütun da aynı renkte kalır (devre dışı düğme soluk görünüyordu)
         Button { tap?() } label: {
             VStack(spacing: 2) {
                 Text(v).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
                 Text(l).font(.caption).foregroundStyle(Theme.text2).lineLimit(1)
             }.frame(maxWidth: .infinity)
-        }.buttonStyle(.plain).disabled(tap == nil)
+        }.buttonStyle(.plain).allowsHitTesting(tap != nil)
     }
 
     @ViewBuilder private var actions: some View {
         if !account.signedIn {
             Button { showAccount = true } label: { Label(L("Apple ile giriş yap"), systemImage: "apple.logo").frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
-            Text(L("Takip, ortak harita ve herkese açık gönderiler için hesap aç.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+            Text(L("Takip etmek, Akış'ı görmek ve gönderi paylaşmak için hesap aç.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
         } else if account.profile == nil && account.profileMissing {
             Button { showAccount = true } label: { Text(L("Profilini tamamla")).frame(maxWidth: .infinity) }.buttonStyle(AccButton(height: 46))
         }
@@ -557,14 +558,8 @@ struct PostDetail: View {
     /// Açıklama: dokununca yerinde düzenlenir (editöre gitmeden). Kaydet'e basınca saklanır ve sunucuya gider.
     @ViewBuilder private var captionBlock: some View {
         if editing {
-            VStack(spacing: 10) {
-                TextField(L("Açıklama ekle…"), text: $draft, axis: .vertical)
-                    .lineLimit(2...8).focused($focus)
-                    .onChange(of: draft) { _, t in if t.count > Self.maxCaption { draft = String(t.prefix(Self.maxCaption)) } }
-                    .onAppear { DispatchQueue.main.async { focus = true } }
-                    .padding(12).foregroundStyle(Theme.text)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.text3.opacity(0.4), lineWidth: 1))
+            // Düğmeler alanın üstünde: klavye açıkken de görünür kalsın
+            VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Text("\(draft.count)/\(Self.maxCaption)").font(.caption).monospacedDigit().foregroundStyle(Theme.text3)
                     Spacer()
@@ -574,6 +569,13 @@ struct PostDetail: View {
                         focus = false; editing = false
                     }.buttonStyle(PillButton(filled: true))
                 }
+                TextField(L("Açıklama ekle…"), text: $draft, axis: .vertical)
+                    .lineLimit(2...8).focused($focus)
+                    .onChange(of: draft) { _, t in if t.count > Self.maxCaption { draft = String(t.prefix(Self.maxCaption)) } }
+                    .onAppear { DispatchQueue.main.async { focus = true } }
+                    .padding(12).foregroundStyle(Theme.text)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.text3.opacity(0.4), lineWidth: 1))
             }
         } else {
             Button { draft = cur.caption; editing = true } label: {

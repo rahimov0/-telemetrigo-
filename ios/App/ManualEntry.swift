@@ -54,8 +54,8 @@ struct ManualEntrySheet: View {
                         Divider().overlay(Theme.line)
                         row(L("Süre")) {
                             HStack(spacing: 6) {
-                                field($hours, "0", .h); Text(L("sa")).foregroundStyle(Theme.text2)
-                                field($minutes, "30", .m); Text(L("dk")).foregroundStyle(Theme.text2)
+                                field($hours, "0", .h); Text(L("sa")).foregroundStyle(Theme.text2).fixedSize()
+                                field($minutes, "30", .m); Text(L("dk")).foregroundStyle(Theme.text2).fixedSize()
                             }
                         }
                         Divider().overlay(Theme.line)

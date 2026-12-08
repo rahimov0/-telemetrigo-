@@ -891,9 +891,10 @@ struct RecordScreen: View {
         Button { act.type = t } label: {
             VStack(spacing: 5) {
                 Image(systemName: t.icon).font(.system(size: 20, weight: .bold))
-                Text(t.name).font(.caption.weight(.semibold))
+                Text(t.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(act.type == t ? Theme.onAcc : t.color)
+            .padding(.horizontal, 4)
             .frame(width: 64, height: 62)
             .background(act.type == t ? t.color : t.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }.buttonStyle(.plain)

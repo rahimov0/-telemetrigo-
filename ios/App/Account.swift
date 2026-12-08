@@ -757,6 +757,8 @@ extension AccountStore {
         return (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300
     }
 
+    /// Kendine gelen bildirimleri siler (bekleyen takip istekleri kalır)
+    func clearNotifications() async -> Bool { await call("rest/v1/rpc/clear_notifications", [:], as: Int.self) != nil }
     func notifications() async -> [NotifItem] { await call("rest/v1/rpc/notifications", [:], as: [NotifItem].self) ?? [] }
 }
 

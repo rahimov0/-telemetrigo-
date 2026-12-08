@@ -14,7 +14,9 @@ export function guessType(g) {
   return v < 1.9 ? 'yuruyus' : v < 4.2 ? 'kosu' : v < 11 ? 'bisiklet' : 'motor';
 }
 
-export function analyze(g, type) {
+/** fix: iOS uygulamasının ölçtüğü { dist (m), moving (sn) }. Verilirse toplamlar ona eşitlenir, ara değerler orantılı ölçeklenir
+ *  (görseldeki mesafe/süre/tempo uygulamadakiyle ve gönderi altındakiyle aynı olur). Saçma oranlarda yok sayılır. */
+export function analyze(g, type, fix) {
   type = type || g.type && Object.keys(TYPES).find(k => k === g.type) || guessType(g);
   const n = g.n, moving = new Float64Array(n);   // her noktaya kadar hareket süresi (sn)
   // mesafe: GPS titremesi zikzak yapıp mesafeyi şişirmesin diye ±2,5 sn içinde yumuşatılmış konumdan
@@ -32,6 +34,11 @@ export function analyze(g, type) {
     const dt = (g.t[i] - g.t[i - 1]) / 1000;
     const mv = !(g.still?.[i] && g.still?.[i - 1]) && dt < 30 && (dd[i] - dd[i - 1]) / Math.max(dt, 0.001) > 0.3;
     moving[i] = moving[i - 1] + (mv ? dt : 0);
+  }
+  if (fix && fix.dist > 0 && fix.moving > 0 && dd[n - 1] > 0 && moving[n - 1] > 0) {
+    const kd = fix.dist / dd[n - 1], km = fix.moving / moving[n - 1];
+    if (kd > 0.5 && kd < 2) for (let i = 0; i < n; i++) dd[i] *= kd;
+    if (km > 0.3 && km < 3) for (let i = 0; i < n; i++) moving[i] *= km;
   }
   const movingTime = moving[n - 1], elapsed = (g.end - g.start) / 1000, dist = dd[n - 1];
   const avg = movingTime > 0 ? dist / movingTime : 0;

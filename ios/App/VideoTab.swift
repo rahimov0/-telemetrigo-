@@ -20,6 +20,7 @@ extension VideoTab {
         let list: [[String: Any]] = all.prefix(6).map { a in
             var d: [String: Any] = ["name": a.type.title(a.start), "type": a.type.rawValue, "gpx": act.gpxText(a)]
             if a.manual == true { d["manual"] = ["dist": a.distance, "moving": a.moving]; d["steps"] = NSNull(); d["kcal"] = a.kcalManual.map { Int($0.rounded()) } ?? NSNull() }
+            else if a.distance > 0 && a.moving > 0 { d["fix"] = ["dist": a.distance, "moving": a.moving] }   // kartta da uygulamanın değerleri
             return d
         }
         guard let d = safeJSON(list), let s = String(data: d, encoding: .utf8) else { return "[]" }

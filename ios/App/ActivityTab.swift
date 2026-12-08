@@ -1267,6 +1267,8 @@ struct PhotoEditorSheet: View {
     var kcal: Double? = nil
     var lead: Activity? = nil
     var manual: [String: Any]? { lead?.manual == true ? ["dist": lead!.distance, "moving": lead!.moving] : nil }
+    /// GPS aktivitesinde editör de uygulamanın mesafe ve süresini kullansın (görseldeki değerler gönderi altındakilerle aynı olsun)
+    var fix: [String: Any]? { guard let l = lead, l.manual != true, l.distance > 0, l.moving > 0 else { return nil }; return ["dist": l.distance, "moving": l.moving] }
     var replacing: ProfilePost? = nil      // profildeki bir paylaşımı düzenliyorsak: yeni görsel onun yerine geçer
     var restore: [String: Any]? = nil      // önceki editör ayarları ve kaynak fotoğraf
     @State private var editState: String?
@@ -1284,7 +1286,7 @@ struct PhotoEditorSheet: View {
                 }
             }.padding(.horizontal, 16).frame(height: 56).background(Theme.bg)
             Divider().overlay(Theme.line)
-            ActivityWeb(gpx: gpx, name: name, type: type, steps: steps, kcal: kcal, manual: manual, restore: restore, toVideo: { g, n in
+            ActivityWeb(gpx: gpx, name: name, type: type, steps: steps, kcal: kcal, manual: manual, fix: fix, restore: restore, toVideo: { g, n in
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     if let l = lead { model.openVideo(mode: l.manual == true ? "card" : "live", lead: l) } else { model.pendingGpx = (n, g); model.openVideo(mode: "live", lead: nil) }
@@ -1314,6 +1316,7 @@ struct ActivityWeb: UIViewRepresentable {
     var steps: Int? = nil
     var kcal: Double? = nil
     var manual: [String: Any]? = nil
+    var fix: [String: Any]? = nil          // uygulamanın ölçtüğü mesafe (m) ve hareket süresi (sn)
     var restore: [String: Any]? = nil
     let toVideo: (String, String) -> Void
     var onImage: ((URL) -> Void)? = nil     // dışa aktarılan görsel (profil galerisine eklenir)
@@ -1331,6 +1334,7 @@ struct ActivityWeb: UIViewRepresentable {
         payload["steps"] = steps ?? NSNull()
         payload["kcal"] = kcal.map { Int($0.rounded()) } ?? NSNull()
         if let manual { payload["manual"] = manual }
+        if let fix { payload["fix"] = fix }
         if let restore { payload["restore"] = restore }
         if let d = safeJSON(payload), let j = String(data: d, encoding: .utf8) {
             cfg.userContentController.addUserScript(WKUserScript(source: "window.__TG_PENDING = \(j);", injectionTime: .atDocumentStart, forMainFrameOnly: true))

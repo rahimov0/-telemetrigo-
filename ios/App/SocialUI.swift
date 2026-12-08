@@ -298,18 +298,23 @@ struct NotificationsSheet: View {
     @State private var followedBack: Set<String> = []
     @State private var handled: Set<String> = []
     @State private var before = 0.0
+    @State private var askClear = false
+    @State private var clearFailed = false
+    /// Temizlenebilenler: bekleyen takip istekleri onay beklediği için kalır
+    private var clearable: Bool { items.contains { $0.kind != "follow_request" && !handled.contains($0.id) } }
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
+            HStack(spacing: 10) {
                 Text(L("Bildirimler")).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
                 Spacer()
+                if clearable { Button(L("Tümünü temizle")) { askClear = true }.buttonStyle(PillButton(filled: false)) }
                 SheetCloseButton { dismiss() }
             }
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(items.filter { !handled.contains($0.id) }) { n in row(n) }
-                    if items.isEmpty && loaded {
+                    if loaded && items.allSatisfy({ handled.contains($0.id) }) {
                         VStack(spacing: 8) {
                             Image(systemName: "bell").font(.system(size: 32)).foregroundStyle(Theme.text3)
                             Text(L("Henüz bildirim yok")).font(.headline).foregroundStyle(Theme.text)
@@ -327,6 +332,14 @@ struct NotificationsSheet: View {
             items = await account.notifications(); loaded = true
             seen = Date().timeIntervalSince1970
         }
+        .confirmationDialog(L("Tüm bildirimler silinsin mi?"), isPresented: $askClear, titleVisibility: .visible) {
+            Button(L("Tümünü temizle"), role: .destructive) {
+                Task {
+                    if await account.clearNotifications() { items.removeAll { $0.kind != "follow_request" } } else { clearFailed = true }
+                }
+            }
+        } message: { Text(L("Bekleyen takip istekleri silinmez.")) }
+        .alert(L("Bildirimler temizlenemedi. Bağlantını kontrol et."), isPresented: $clearFailed) { Button(L("Tamam")) {} }
         .sheet(item: Binding(get: { openUid.map { UidItem(id: $0) } }, set: { openUid = $0?.id })) { u in
             PlayerProfileView(account: account, uid: u.id).modifier(AppearanceScheme())
         }

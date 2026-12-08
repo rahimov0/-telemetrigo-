@@ -1,5 +1,3 @@
-aciklama|-qaLogin -qaPosts -qaTab 2 -qaPost -qaCaption|8|tr
-aciklama_en|-qaLogin -qaPosts -qaTab 2 -qaPost -qaCaption|8|en
-profil|-qaLogin -qaPosts -qaTab 2|6|tr
-kayit_en|-qaTab 0 -qaOpen record|0|en
-elle_en|-qaTab 0 -qaOpen manual|0|en
+akis|-qaLogin -qaTab 1|6|tr
+bildirim|-qaLogin -qaTab 2 -qaNotif|6|tr
+bildirim_en|-qaLogin -qaTab 2 -qaNotif|6|en

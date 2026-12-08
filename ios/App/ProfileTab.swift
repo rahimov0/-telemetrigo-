@@ -288,6 +288,7 @@ struct ProfileTab: View {
                     if let d = r.jpegData(compressionQuality: 0.8) { store.add(data: d, ext: "jpg", title: i == 0 ? "Koşu" : "Yürüyüş", type: i == 0 ? "kosu" : "yuruyus", caption: c) }
                 }
             }
+            if QA.has("-qaNotif") { try? await Task.sleep(nanoseconds: 3_000_000_000); showNotifs = true }
             if QA.has("-qaPost") {
                 try? await Task.sleep(nanoseconds: 3_000_000_000); open = store.ordered.first
             }

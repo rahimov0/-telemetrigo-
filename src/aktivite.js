@@ -30,9 +30,10 @@ async function importGpx(text, name, extra = {}) {
   const g = parseGpx(text, extra.type ? { type: extra.type } : {});
   const type = extra.type || (TYPES[g.type] ? g.type : guessType(g));
   const id = extra.id || 'g' + g.start;
-  const A = applyManual(analyze(g, type), extra.manual);
+  const A = applyManual(analyze(g, type, extra.fix), extra.manual);
   const rec = { id, name: name || g.name || 'GPX', type, start: g.start, end: g.end, dist: A.dist, moving: A.movingTime, gpx: text, src: extra.src || 'gpx', steps: extra.steps || null, kcal: extra.kcal || null };
   if (extra.manual) rec.manual = extra.manual;
+  if (extra.fix) rec.fix = extra.fix;
   await putAct(rec);
   return rec;
 }
@@ -55,7 +56,7 @@ async function syncLast() {
 }
 // iOS uygulaması aktiviteyi buradan verir (sayfa açılırken window.__TG_PENDING ile, ya da çağrıyla)
 async function openPending(P) {
-  const rec = await importGpx(P.gpx, P.name, { type: P.type, src: 'app', steps: P.steps, kcal: P.kcal, manual: P.manual || null, id: 'a' + Date.parse((P.gpx.match(/<time>([^<]+)<\/time>/) || [])[1] || '') || undefined });
+  const rec = await importGpx(P.gpx, P.name, { type: P.type, src: 'app', steps: P.steps, kcal: P.kcal, manual: P.manual || null, fix: P.fix || null, id: 'a' + Date.parse((P.gpx.match(/<time>([^<]+)<\/time>/) || [])[1] || '') || undefined });
   const h = rec.id + (P.view === 'photo' ? '/foto' : '');
   history.replaceState(null, '', '#' + h);
   await openDetail(rec.id, P.view === 'photo');
@@ -96,7 +97,7 @@ async function openDetail(id, edit) {
   if (!rec) { setMsg('Aktivite bulunamadı.'); location.hash = ''; return; }
   if (cur?.rec.id !== id) {
     const g = parseGpx(rec.gpx, { type: rec.type });
-    cur = { rec, g, A: applyManual(analyze(g, rec.type), rec.manual), pins: [] }; cur.A.steps = rec.steps || 0; cur.A.kcal = rec.kcal || 0;
+    cur = { rec, g, A: applyManual(analyze(g, rec.type, rec.fix), rec.manual), pins: [] }; cur.A.steps = rec.steps || 0; cur.A.kcal = rec.kcal || 0;
   }
   const { g, A } = cur, T = TYPES[A.type] || {};
   $('dType').textContent = T.name || ''; $('dTitle').textContent = titleFor(A.type, g.start); $('dSub').textContent = dateStr(g.start);
@@ -125,7 +126,7 @@ async function openDetail(id, edit) {
 }
 $('dTypeSel').onchange = async () => {
   const t = $('dTypeSel').value; cur.rec.type = t; const g = parseGpx(cur.rec.gpx, { type: t });
-  cur.g = g; cur.A = applyManual(analyze(g, t), cur.rec.manual); cur.A.steps = cur.rec.steps || 0; cur.A.kcal = cur.rec.kcal || 0; cur.rec.dist = cur.A.dist; cur.rec.moving = cur.A.movingTime; await putAct(cur.rec); openDetail(cur.rec.id);
+  cur.g = g; cur.A = applyManual(analyze(g, t, cur.rec.fix), cur.rec.manual); cur.A.steps = cur.rec.steps || 0; cur.A.kcal = cur.rec.kcal || 0; cur.rec.dist = cur.A.dist; cur.rec.moving = cur.A.movingTime; await putAct(cur.rec); openDetail(cur.rec.id);
 };
 $('delAct').onclick = async () => {
   if (!confirm('Bu aktivite bu cihazdan silinsin mi? Bu işlem geri alınamaz.')) return;

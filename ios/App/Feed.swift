@@ -63,7 +63,7 @@ struct FeedTab: View {
                         if following == 0 {
                             empty("person.badge.plus", L("Henüz kimseyi takip etmiyorsun"), L("Takip ettiğin kişilerin son 24 saatteki paylaşımları burada görünür."))
                         } else {
-                            empty("checkmark.circle", L("Hepsini gördün"), L("Son 24 saatte takip ettiklerinin yeni paylaşımı yok. Eskilerine profillerinden bakabilirsin."))
+                            empty("checkmark.circle", L("Hepsini gördün"), L("Son 24 saatte takip ettiklerinin yeni paylaşımı yok."))
                         }
                     }
                     if posts.isEmpty && !suggestions.isEmpty { suggestionList }

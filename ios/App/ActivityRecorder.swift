@@ -148,6 +148,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     private var timer: Timer?
     private var nextKm = 1
     private var kmMoving: Double = 0
+    private var unitLen = 1000.0          // sesli bildirim aralığı: km ya da mil (kayıt başında seçili birim)
     private let synth = AVSpeechSynthesizer()
 
     static let dir: URL = {
@@ -204,7 +205,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         FileManager.default.createFile(atPath: pointsURL(a.id).path, contents: nil)
         handle = try? FileHandle(forWritingTo: pointsURL(a.id))
         engine = DistanceEngine(kind: type.kind)
-        current = a; moving = 0; nextKm = 1; kmMoving = 0; route = []; lastGood = nil; autoPaused = false; stillCount = 0; moveCount = 0
+        current = a; moving = 0; nextKm = 1; kmMoving = 0; unitLen = Units.distDiv; route = []; lastGood = nil; autoPaused = false; stillCount = 0; moveCount = 0
         vguard = VehicleGuard(kind: type.kind); idle = IdleTracker(); vehicleCut = nil; vehicleAskedAt = nil
         snoozeUntil = .distantPast; idleAsked = false; promptKind = nil
         registerCategories()
@@ -226,7 +227,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)   // kaydırma/dokunma sırasında da akar
         timer = t
-        say("\(type.name) başladı")
+        say(LF("%@ başladı", type.name))
     }
     func pause() { guard state == .running else { return }; tick(); engine.breakSegment(); state = .paused; say(L("Duraklatıldı")) }
     func resume() { guard state == .paused else { return }; lastTick = Date(); idle.restart(at: Date().timeIntervalSince1970); vguard.reset(); lastGood = nil; engine.breakSegment(); state = .running; say(L("Devam")) }
@@ -448,11 +449,11 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         a.distance = engine.distance; a.maxSpeed = engine.maxSpeed
         if l.horizontalAccuracy <= 30, route.last.map({ CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: l) >= 3 }) ?? true { route.append(l.coordinate) }
         current = a
-        if a.distance >= Double(nextKm) * 1000 {
+        if a.distance >= Double(nextKm) * unitLen {
             let ev = max(1, voiceEvery)
             if nextKm % ev == 0 {
-                let lap = (moving - kmMoving) / Double(ev); kmMoving = moving
-                announce(km: nextKm, lap: lap, a: a)
+                let seg = moving - kmMoving; kmMoving = moving
+                announce(n: nextKm, every: ev, seg: seg, a: a)
             }
             nextKm += 1
             saveMeta(a)
@@ -470,20 +471,37 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     // MARK: Ses
-    private func announce(km: Int, lap: Double, a: Activity) {
-        let s = Int(lap.rounded())
-        let msg = type.pace
-            ? "\(km) kilometre. Bu kilometre \(s / 60) dakika \(s % 60) saniye."
-            : "\(km) kilometre. Ortalama hız \(Int((a.distance / max(1, moving) * 3.6).rounded())) kilometre."
-        say(msg)
+    /// n: kaçıncı km/mil, every: kaç birimde bir söylendiği, seg: son aralığın hareket süresi (sn).
+    /// Tempolu türlerde aralığın birim başına süresi; hızlı türlerde (bisiklet, motor) son aralığın hızı ve kaydın toplam ortalaması.
+    private func announce(n: Int, every ev: Int, seg: Double, a: Activity) {
+        let mi = unitLen > 1500, en = AppLang.isEnglish
+        let toUnitH = mi ? 2.236936 : 3.6                               // m/s → mph ya da km/h
+        let lastV = Int((Double(ev) * unitLen / max(1, seg) * toUnitH).rounded())
+        let avgV = Int((a.distance / max(1, moving) * toUnitH).rounded())
+        let per = Int((seg / Double(ev)).rounded())                     // birim başına sn
+        let msg: String
+        if en {
+            let u = mi ? (n == 1 ? "mile" : "miles") : (n == 1 ? "kilometre" : "kilometres"), u1 = mi ? "mile" : "kilometre"
+            let last = ev == 1 ? "Last \(u1)" : "Last \(ev) \(mi ? "miles" : "kilometres")"
+            msg = type.pace
+                ? "\(n) \(u). \(last): \(per / 60) minutes \(per % 60) seconds\(ev == 1 ? "" : " per \(u1)")."
+                : "\(n) \(u). \(last) at \(lastV), average \(avgV) \(mi ? "miles" : "kilometres") per hour."
+        } else {
+            let u = mi ? "mil" : "kilometre"
+            let lastT = ev == 1 ? (mi ? "Son milde" : "Son kilometrede") : "Son \(ev) \(u)de"
+            msg = type.pace
+                ? "\(n) \(u). \(ev == 1 ? (mi ? "Bu mil" : "Bu kilometre") : "Son \(ev) \(u)de \(u) başına") \(per / 60) dakika \(per % 60) saniye."
+                : "\(n) \(u). \(lastT) saatte \(lastV), ortalama saatte \(avgV) \(u)."
+        }
+        say(msg, english: en)
     }
-    private func say(_ s: String) {
+    private func say(_ s: String, english: Bool = AppLang.isEnglish) {
         guard voice else { return }
         let ses = AVAudioSession.sharedInstance()
         try? ses.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
         try? ses.setActive(true)
         let u = AVSpeechUtterance(string: s)
-        u.voice = AVSpeechSynthesisVoice(language: "tr-TR")
+        u.voice = AVSpeechSynthesisVoice(language: english ? "en-GB" : "tr-TR")
         synth.speak(u)
     }
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {

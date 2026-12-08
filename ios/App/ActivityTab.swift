@@ -887,6 +887,16 @@ struct RecordScreen: View {
         }
     }
 
+    /// Sesli bildirim açıklaması: türe (tempo ya da hız) ve birime göre
+    private var voiceNote: String {
+        switch (act.type.pace, Units.imperial) {
+        case (true, false): return L("Her kilometrede süre ve tempo söylenir")
+        case (true, true): return L("Her milde süre ve tempo söylenir")
+        case (false, false): return L("Her kilometrede son ve ortalama hız söylenir")
+        case (false, true): return L("Her milde son ve ortalama hız söylenir")
+        }
+    }
+
     private func typeChip(_ t: ActType) -> some View {
         Button { act.type = t } label: {
             VStack(spacing: 5) {
@@ -934,7 +944,7 @@ struct RecordScreen: View {
                     optionRow("pause.circle.fill", L("Otomatik duraklat"), L("Durunca kayıt kendiliğinden bekler")) { Toggle("", isOn: $act.autoPause).labelsHidden() }
                     Divider().overlay(Theme.line).padding(.leading, 48)
                 }
-                optionRow("speaker.wave.2.fill", L("Sesli bildirim"), L("Her kilometrede süre ve tempo söylenir")) { Toggle("", isOn: $act.voice).labelsHidden() }
+                optionRow("speaker.wave.2.fill", L("Sesli bildirim"), voiceNote) { Toggle("", isOn: $act.voice).labelsHidden() }
             }
             .tint(act.type.color)
             .padding(.horizontal, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -1489,7 +1499,7 @@ struct ActivitySettings: View {
                     Toggle(L("Sesli bildirim"), isOn: $act.voice)
                     if act.voice {
                         Picker(L("Sıklık"), selection: $act.voiceEvery) {
-                            Text(L("Her 1 km")).tag(1); Text(L("Her 2 km")).tag(2); Text(L("Her 5 km")).tag(5)
+                            ForEach([1, 2, 5], id: \.self) { n in Text(LF("Her %d ", n) + Units.distUnit).tag(n) }
                         }.pickerStyle(.menu)
                     }
                     Toggle(L("Ekran açık kalsın"), isOn: $keepAwake)

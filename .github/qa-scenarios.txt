@@ -1,3 +1,4 @@
-akis|-qaLogin -qaTab 1|6|tr
-bildirim|-qaLogin -qaTab 2 -qaNotif|6|tr
-bildirim_en|-qaLogin -qaTab 2 -qaNotif|6|en
+detay|-qaTab 0 -qaDetail|6|tr
+detay_en|-qaTab 0 -qaDetail|6|en
+detay_alt|-qaTab 0 -qaDetail -qaBottom|0|tr
+detay_alt_en|-qaTab 0 -qaDetail -qaBottom|0|en

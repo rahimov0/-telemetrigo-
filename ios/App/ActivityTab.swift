@@ -296,6 +296,8 @@ struct ActivityTab: View {
                 _ = act.saveManual(type: .kosu, start: now.addingTimeInterval(-3 * 3600), duration: 1820, distance: 5200, kcal: 340)
                 _ = act.saveManual(type: .yuruyus, start: now.addingTimeInterval(-26 * 3600), duration: 2700, distance: 3400, kcal: nil)
                 _ = act.saveManual(type: .bisiklet, start: now.addingTimeInterval(-50 * 3600), duration: 3600, distance: 18500, kcal: 420)
+                let w = act.qaSeedWalk(start: now.addingTimeInterval(-5 * 3600))
+                if QA.has("-qaDetail") { try? await Task.sleep(nanoseconds: 1_000_000_000); path = [w] }
             }
             switch QA.value("-qaOpen") {
             case "record": try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
@@ -1068,6 +1070,7 @@ struct ActivityDetail: View {
                 }.padding(.horizontal, 16)
             }.padding(.bottom, 24 + Theme.tabBarSpace)
         }
+        .defaultScrollAnchor(QA.has("-qaBottom") ? .bottom : .top)   // QA: alt bölümü görmek için
         .background(Glow(color: a.type.color))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)

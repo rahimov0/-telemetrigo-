@@ -301,6 +301,29 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         activities.sort { $0.start > $1.start }
         return a
     }
+    /// Yalnızca simülatör denetimi (-qaSeed): Kadıköy'de 2,4 km'lik örnek GPS yürüyüşü (yokuş, kısa durak, gürültü)
+    func qaSeedWalk(start: Date) -> Activity {
+        var a = Activity(id: "qa-walk", type: .yuruyus, start: start)
+        var pts: [TrackPoint] = [], la = 40.9905, lo = 29.0255, t = start.timeIntervalSince1970, alt = 12.0, moving = 0.0
+        var rng = SystemRandomNumberGenerator()
+        for i in 0..<1900 {
+            let stop = (700..<760).contains(i)                         // 1 dk bekleme (ışık)
+            let v = stop ? 0.05 : 1.25 + 0.2 * sin(Double(i) / 90)
+            let heading = Double(i) / 600 * .pi / 3
+            la += v * cos(heading) / 111_195; lo += v * sin(heading) / (111_195 * cos(la * .pi / 180))
+            alt += (i < 900 ? 0.03 : -0.012) + Double.random(in: -0.3...0.3, using: &rng)
+            t += 1; if !stop { moving += 1 }
+            pts.append(TrackPoint(t: t, la: la + Double.random(in: -0.00002...0.00002, using: &rng), lo: lo, al: alt, ha: 6, sp: v))
+        }
+        let body = pts.compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
+        try? body.write(to: pointsURL(a.id), atomically: true, encoding: .utf8)
+        a.end = Date(timeIntervalSince1970: t); a.moving = moving + 75   // gerçek kayıtta olduğu gibi yavaş anlar da süreye girer
+        a.distance = 2395; a.maxSpeed = 2.6; a.gain = Self.gain(pts)
+        saveMeta(a)
+        activities.append(a); activities.sort { $0.start > $1.start }
+        return a
+    }
+
     func delete(_ a: Activity) {
         for u in [pointsURL(a.id), metaURL(a.id), gpxURL(a)] { try? FileManager.default.removeItem(at: u) }
         activities.removeAll { $0.id == a.id }

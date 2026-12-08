@@ -312,12 +312,12 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
             let heading = Double(i) / 600 * .pi / 3
             la += v * cos(heading) / 111_195; lo += v * sin(heading) / (111_195 * cos(la * .pi / 180))
             alt += (i < 900 ? 0.03 : -0.012) + Double.random(in: -0.3...0.3, using: &rng)
-            t += 1; if !stop { moving += 1 }
+            t += i == 1200 ? 150 : 1; if !stop { moving += 1 }   // 1200. saniyede 2,5 dk duraklatma
             pts.append(TrackPoint(t: t, la: la + Double.random(in: -0.00002...0.00002, using: &rng), lo: lo, al: alt, ha: 6, sp: v))
         }
         let body = pts.compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
         try? body.write(to: pointsURL(a.id), atomically: true, encoding: .utf8)
-        a.end = Date(timeIntervalSince1970: t); a.moving = moving + 75   // gerçek kayıtta olduğu gibi yavaş anlar da süreye girer
+        a.end = Date(timeIntervalSince1970: t); a.moving = moving + 20   // gerçek kayıtta olduğu gibi yavaş anlar da süreye girer
         a.distance = 2395; a.maxSpeed = 2.6; a.gain = Self.gain(pts)
         saveMeta(a)
         activities.append(a); activities.sort { $0.start > $1.start }

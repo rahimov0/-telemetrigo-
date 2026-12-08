@@ -1044,6 +1044,7 @@ struct ActivityDetail: View {
     private var isManual: Bool { a.manual == true }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if isManual { manualHero } else { mapHero }
@@ -1069,10 +1070,15 @@ struct ActivityDetail: View {
                     }
                     if stats.profile.count > 2 { elevationPanel }
                     if !stats.splits.isEmpty { splitsPanel }
+                    Color.clear.frame(height: 1).id("end")
                 }.padding(.horizontal, 16)
             }.padding(.bottom, 24 + Theme.tabBarSpace)
         }
-        .defaultScrollAnchor(QA.has("-qaBottom") ? .bottom : .top)   // QA: alt bölümü görmek için
+        .task {   // QA: alt bölümü görmek için
+            guard QA.has("-qaBottom") else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000_000); withAnimation { proxy.scrollTo("end", anchor: .bottom) }
+        }
+        }
         .background(Glow(color: a.type.color))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -1197,9 +1203,11 @@ struct ActivityDetail: View {
         let cadOK = a.type.pace && cad.map { (40...240).contains($0) } == true
         let strideOK = a.type.pace && stride.map { (0.3...2.5).contains($0) } == true
         let hasAlt = stats.minAlt != nil && stats.maxAlt != nil
+        let showElapsed = elapsed - a.moving >= 60          // duraklama yoksa aynı sayıyı tekrar gösterme
+        if showElapsed || stats.descent != nil || hasAlt || cadOK || strideOK {
         Panel {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 14) {
-                if elapsed > 0 { StatCell(label: L("Toplam süre"), value: Fmt.dur(max(elapsed, a.moving))) }
+                if showElapsed { StatCell(label: L("Toplam süre"), value: Fmt.dur(elapsed)) }
                 if let d = stats.descent { StatCell(label: L("İniş"), value: Fmt.num(Units.elev(d)), unit: Units.elevUnit, tint: Theme.cElev) }
                 if hasAlt, let lo = stats.minAlt, let hi = stats.maxAlt {
                     StatCell(label: L("Rakım"), value: Fmt.num(Units.elev(lo)) + "–" + Fmt.num(Units.elev(hi)), unit: Units.elevUnit, tint: Theme.cElev)
@@ -1207,6 +1215,7 @@ struct ActivityDetail: View {
                 if cadOK, let c = cad { StatCell(label: L("Kadans"), value: Fmt.num(c), unit: L("adım/dk"), tint: Theme.cSteps) }
                 if strideOK, let st = stride { StatCell(label: L("Adım uzunluğu"), value: Fmt.num(Units.imperial ? st * 3.28084 : st, 2), unit: Units.imperial ? "ft" : "m", tint: Theme.cSteps) }
             }
+        }
         }
     }
 

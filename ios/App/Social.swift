@@ -9,6 +9,7 @@ struct PlayerSearchSheet: View {
     @State private var hits: [PlayerHit] = []
     @State private var searched = false
     @State private var open: PlayerHit?
+    @FocusState private var focused: Bool
     var body: some View {
         VStack(spacing: 12) {
             HStack {
@@ -16,8 +17,14 @@ struct PlayerSearchSheet: View {
                 Spacer()
                 SheetCloseButton { dismiss() }
             }
-            TextField(L("Ad yaz (en az 2 harf)"), text: $q).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.text)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.text3)
+                TextField(L("Ad ya da kullanıcı adı"), text: $q).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($focused).submitLabel(.search).foregroundStyle(Theme.text)
+                if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text3) }.buttonStyle(.plain).accessibilityLabel(L("Temizle")) }
+            }
+            .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
                 .task(id: q) {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                     if Task.isCancelled { return }
@@ -41,6 +48,12 @@ struct PlayerSearchSheet: View {
                     }
                     if hits.isEmpty && searched && q.trimmingCharacters(in: .whitespaces).count >= 2 {
                         Text(L("Sonuç yok.")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 20)
+                    } else if q.trimmingCharacters(in: .whitespaces).count < 2 {
+                        VStack(spacing: 8) {
+                            Image(systemName: "person.2").font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.text3)
+                            Text(L("Arkadaşlarını bul")).font(.headline).foregroundStyle(Theme.text)
+                            Text(L("Adını ya da kullanıcı adını yaz (en az 2 harf).")).font(.footnote).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
+                        }.frame(maxWidth: .infinity).padding(.top, 40)
                     }
                 }
             }
@@ -351,7 +364,7 @@ struct FollowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.subheadline.weight(.semibold))
             .foregroundStyle(filled ? Theme.onAcc : Theme.text).padding(.horizontal, 18).frame(minHeight: 38)
-            .background((filled ? Theme.acc : Color.white.opacity(0.10)).opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(filled ? 0 : 0.14), lineWidth: 1))
+            .background((filled ? Theme.acc : Theme.card2).opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())   // açık temada da görünür
+            .overlay(Capsule().stroke(Theme.line, lineWidth: filled ? 0 : 1))
     }
 }

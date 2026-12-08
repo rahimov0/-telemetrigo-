@@ -336,7 +336,7 @@ struct GoalEditor: View {
             .scrollContentBackground(.hidden).background(Theme.bg)
             .navigationTitle(isNew ? L("Hedef ekle") : L("Hedefi düzenle")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Vazgeç")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel(L("Kapat")) }
                 ToolbarItem(placement: .confirmationAction) { Button(L("Kaydet")) { save() }.disabled(parsed == nil) }
             }
         }

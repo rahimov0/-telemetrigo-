@@ -1147,13 +1147,24 @@ struct ActivityDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Fmt.km(a.distance)).font(.system(size: heroSize, weight: .heavy, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.text)
-                    Text(Units.distUnit).font(.title3.weight(.bold)).foregroundStyle(Theme.cDist.opacity(0.75))
+                    Text(Units.distUnit).font(.title3.weight(.bold)).foregroundStyle(Theme.text2)
                 }
                 Divider().overlay(Theme.line)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 18) {
                     StatCell(label: isManual ? L("Süre") : L("Hareket süresi"), value: Fmt.dur(a.moving), tint: Theme.cTime, big: true)
                     if let k = kcal { StatCell(label: L("Aktif kalori"), value: Fmt.num(k), unit: "kcal", tint: Theme.cKcal, big: true) }
-                    else if a.type.kind.countsCalories { Button { showSettings = true } label: { StatCell(label: L("Aktif kalori"), value: "—", unit: L("kilonu gir"), tint: Theme.cKcal, big: true) }.buttonStyle(.plain) }
+                    else if a.type.kind.countsCalories {
+                        // Kilo girilmemiş: boş değer yerine ne yapılacağı söylenir
+                        Button { showSettings = true } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 5) {
+                                    Circle().fill(Theme.cKcal).frame(width: 7, height: 7)
+                                    Text(L("Aktif kalori")).font(.caption.weight(.semibold)).foregroundStyle(Theme.text2)
+                                }
+                                Label(L("Kilonu gir"), systemImage: "plus.circle.fill").font(.headline).foregroundStyle(Theme.acc).padding(.top, 6)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.buttonStyle(.plain)
+                    }
                     if a.type.pace { StatCell(label: L("Ort. tempo"), value: Fmt.pace(avg), unit: Units.paceUnit, tint: Theme.cPace, big: true) }
                     else { StatCell(label: L("Ort. hız"), value: Fmt.num(Units.speed(avg), 1), unit: Units.speedUnit, tint: Theme.cPace, big: true) }
                     if !isManual {
@@ -1300,12 +1311,13 @@ struct PhotoEditorSheet: View {
     @State private var shareData: (Data, String)?
     @State private var caption = ""
     @State private var askCaption = false
+    @State private var webLoaded = false
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 Text(replacing == nil ? L("Fotoğrafa ekle") : L("Paylaşımı düzenle")).font(.headline).foregroundStyle(Theme.text)
                 HStack {
-                    Button { dismiss() } label: { Text(L("Kapat")).font(.body.weight(.medium)).foregroundStyle(Theme.text).padding(.horizontal, 14).frame(height: 36).background(Theme.card2, in: Capsule()) }.buttonStyle(.plain)
+                    SheetCloseButton { dismiss() }
                     Spacer()
                 }
             }.padding(.horizontal, 16).frame(height: 56).background(Theme.bg)
@@ -1317,7 +1329,8 @@ struct PhotoEditorSheet: View {
                 }
             }, onImage: { _ in }, onProfile: { d, ext, st, ph in
                 shareData = (d, ext); editState = st; editPhoto = ph; caption = replacing?.caption ?? ""; askCaption = true
-            })
+            }, onLoaded: { webLoaded = true })
+            .overlay { if !webLoaded { ProgressView().controlSize(.large).tint(Theme.text2) } }   // editör açılırken boş siyah ekran kalmasın
         }
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -1345,6 +1358,7 @@ struct ActivityWeb: UIViewRepresentable {
     let toVideo: (String, String) -> Void
     var onImage: ((URL) -> Void)? = nil     // dışa aktarılan görsel (profil galerisine eklenir)
     var onProfile: ((Data, String, String?, String?) -> Void)? = nil   // L("Profilde paylaş"): ham görsel verisi + uzantı
+    var onLoaded: (() -> Void)? = nil       // sayfa yüklendi (yükleniyor göstergesi kalkar)
     static let url = URL(string: "https://telemetrigo.rahimov.tr/aktivite.html?app=1")!
 
     func makeCoordinator() -> C { C(self) }
@@ -1369,7 +1383,8 @@ struct ActivityWeb: UIViewRepresentable {
         wv.scrollView.pinchGestureRecognizer?.isEnabled = false
         wv.scrollView.bouncesZoom = false
         context.coordinator.web = wv
-        wv.load(URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData))
+        // Sunucunun önbellek kuralları geçerli: sayfa kısa süre önbellekten açılır, dosya adları sürümlü olduğu için eski kod kalmaz
+        wv.load(URLRequest(url: Self.url, cachePolicy: .useProtocolCachePolicy))
         return wv
     }
     func updateUIView(_ wv: WKWebView, context: Context) {}
@@ -1403,6 +1418,9 @@ struct ActivityWeb: UIViewRepresentable {
             guard b["action"] as? String == "video", let g = b["gpx"] as? String else { return }
             p.toVideo(g, b["name"] as? String ?? "aktivite.gpx")
         }
+        func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) { p.onLoaded?() }
+        func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { p.onLoaded?() }
+        func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { p.onLoaded?() }
         func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, preferences: WKWebpagePreferences,
                      decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
             decisionHandler(a.shouldPerformDownload ? .download : .allow, preferences)
@@ -1475,7 +1493,7 @@ struct ActivitySettings: View {
                         TileOption(value: "metric", title: "km · m", subtitle: L("Kilometre"), icon: "ruler"),
                         TileOption(value: "imperial", title: "mi · ft", subtitle: L("Mil"), icon: "ruler.fill")])
                         .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                } header: { head(L("Birimler")) } footer: { foot(L("Mesafe, hız, tempo ve yükseklik gösterimini değiştirir. Kayıtlar değişmez. Kilometre bölümleri tablosu ve sesli bildirim şimdilik kilometre olarak kalır.")) }
+                } header: { head(L("Birimler")) } footer: { foot(L("Mesafe, hız, tempo ve yükseklik gösterimini değiştirir. Kayıtlar değişmez.")) }
 
                 if FlyoverAd.privacyOptionsRequired {
                     Section {

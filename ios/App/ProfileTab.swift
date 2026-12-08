@@ -605,7 +605,7 @@ struct PostDetail: View {
                     Text(post.title).font(.headline).foregroundStyle(Theme.text)
                     Text(post.date.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(AppLang.locale))).font(.subheadline).foregroundStyle(Theme.text2)
                     if let n = likeCount, !cur.hidden {
-                        Label(LF("%d beğeni", n), systemImage: "heart.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.red).padding(.top, 4)
+                        Label(LF("%d beğeni", n), systemImage: n > 0 ? "heart.fill" : "heart").font(.subheadline.weight(.semibold)).foregroundStyle(n > 0 ? Color.red : Theme.text2).padding(.top, 4)
                     }
                 }
                 if let r = remote, !cur.hidden { PostStatChips(p: r).frame(maxWidth: .infinity, alignment: .leading) }

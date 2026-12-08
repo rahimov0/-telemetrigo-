@@ -294,7 +294,7 @@ struct ProfileTab: View {
             guard QA.has("-qaLock") else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000); lockTab = true
         }
-        .onChange(of: model.tab) { _, t in if t == 2 { Task { await reloadSocial() } } }
+        .onChange(of: model.tab) { _, t in if t == AppTab.profile { Task { await reloadSocial() } } }
         .fullScreenCover(isPresented: $showAvatar) {
             AvatarViewer(uid: avatarRemoved ? nil : account.userIdValue, local: store.avatar, name: account.profile?.display_name ?? store.name, color: account.profile?.color ?? "#3A3A3C", pick: $pick)
                 .modifier(AppearanceScheme())

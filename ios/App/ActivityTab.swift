@@ -1302,7 +1302,7 @@ struct PhotoEditorSheet: View {
                 guard let (d, ext) = shareData else { return }
                 if let r = replacing { model.profile.replace(r, data: d, ext: ext, caption: caption, editState: editState, editPhoto: editPhoto) }
                 else { model.profile.add(data: d, ext: ext, title: name, type: type, caption: caption, activityId: lead?.id, editState: editState, editPhoto: editPhoto) }
-                model.tab = 2; dismiss()
+                model.tab = AppTab.profile; dismiss()
             }
             Button(L("Vazgeç"), role: .cancel) {}
         }

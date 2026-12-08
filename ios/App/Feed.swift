@@ -38,6 +38,7 @@ struct FeedTab: View {
     @State private var suggestions: [SuggestedPlayer] = []
     @State private var followed: Set<String> = []
     @State private var loaded = false
+    @State private var failed = false      // ilk yükleme ağ hatasıyla bitti
     @State private var following = 0
     @State private var openUid: OpenUid?
     @State private var likes: [String: Int] = [:]
@@ -54,6 +55,8 @@ struct FeedTab: View {
                     empty("person.2", L("Akışı görmek için hesap aç"), L("Profil sekmesinden Apple ile giriş yap. Takip ettiklerinin paylaşımları burada görünür."))
                 } else if !loaded {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                } else if failed && posts.isEmpty {
+                    empty("wifi.slash", L("Bağlantı yok"), L("Akış yüklenemedi. Aşağı çekerek yenile."))
                 } else {
                     ForEach(posts) { p in card(p) }
                     if posts.isEmpty {
@@ -71,13 +74,14 @@ struct FeedTab: View {
         .refreshable { await load() }
         .background(Theme.bg.ignoresSafeArea())
         .task(id: account.profile?.id) { await load() }
-        .onChange(of: model.tab) { _, t in if t == 3 { Task { await load() } } }
+        .onChange(of: model.tab) { _, t in if t == AppTab.feed { Task { await load() } } }
         .sheet(item: $openUid, onDismiss: { Task { await load() } }) { u in PlayerProfileView(account: account, uid: u.id, username: u.username).modifier(AppearanceScheme()) }
     }
 
     private func load() async {
         guard signedIn else { return }
-        guard let all = await account.homeFeed() else { loaded = true; return }   // ağ hatası: eldeki akış kalsın
+        guard let all = await account.homeFeed() else { failed = true; loaded = true; return }   // ağ hatası: eldeki akış kalsın
+        failed = false
         let seen = FeedSeen.load()
         let fresh = all.filter { seen[$0.id] == nil }
         let paths = fresh.map(\.media_path)

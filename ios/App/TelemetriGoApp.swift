@@ -39,6 +39,11 @@ enum Theme {
     static let err = Color(dark: UIColor(red: 1, green: 0.3, blue: 0.37, alpha: 1), light: UIColor(red: 0.86, green: 0.15, blue: 0.25, alpha: 1))
 }
 
+/// Sekme sırası (QA: -qaTab N)
+enum AppTab {
+    static let summary = 0, feed = 1, profile = 2
+}
+
 /// Kayıt ve GoPro'yu birlikte yöneten model
 final class AppModel: ObservableObject {
     let gopro = GoProManager()
@@ -49,7 +54,7 @@ final class AppModel: ObservableObject {
     let postSyncer = PostSyncer()
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
-    @Published var tab = Int(QA.value("-qaTab") ?? "") ?? 0   // 0 Özet · 1 Akış · 2 Profil (QA: -qaTab N)
+    @Published var tab = Int(QA.value("-qaTab") ?? "") ?? AppTab.summary
     @Published var socialBadge = 0   // okunmamış bildirim sayısı (Profil sekmesinde nokta)
     @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?
@@ -142,9 +147,9 @@ struct RootView: View {
         // çubuğun arkasına kadar uzanır ve yarı saydam çubuğun içinden görünür. Her ekran son satırlarını çubuğun altında bırakmamak
         // için kendi alt boşluğunu `Theme.tabBarSpace` ile verir.
         ZStack {
-            page(0) { ActivityTab(act: model.activity, health: model.health) }
-            page(1) { if model.tab == 1 || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
-            page(2) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
+            page(AppTab.summary) { ActivityTab(act: model.activity, health: model.health) }
+            page(AppTab.feed) { if model.tab == AppTab.feed || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
+            page(AppTab.profile) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
         }
         .overlay(alignment: .bottom) { FloatingTabBar(selection: $model.tab, badge: model.socialBadge).environment(\.colorScheme, scheme) }
         // Dil değişince bütün ekran ağacı yeniden kurulur: tek tek ekranların yenilenmesine güvenilmez (sekmeler canlı kalıyor, bazı alt görünümler eski metinde takılabiliyordu)
@@ -174,7 +179,7 @@ struct FloatingTabBar: View {
                     VStack(spacing: 3) {
                         Image(systemName: items[i].1).font(.system(size: 20, weight: .semibold))
                             .overlay(alignment: .topTrailing) {
-                                if i == 2 && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
+                                if i == AppTab.profile && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
                             }
                         Text(items[i].0).font(.system(size: 10, weight: .semibold))
                     }

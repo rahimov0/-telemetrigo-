@@ -26,6 +26,7 @@ func LF(_ s: String, _ args: CVarArg...) -> String { String(format: L(s), argume
 
 private let enPairs: [(String, String)] = [
     ("3D bina ve arazi", "3D buildings and terrain"), ("Takip etmek, Akış'ı görmek ve gönderi paylaşmak için hesap aç.", "Create an account to follow people, see the Feed and share posts."),
+    ("Akış yüklenemedi. Aşağı çekerek yenile.", "Couldn't load the Feed. Pull down to refresh."),
     ("Ad yaz (en az 2 harf)", "Enter a name (at least 2 letters)"), ("Apple ile giriş yapılamadı. Tekrar dene.", "Couldn't sign in with Apple. Try again."),
     ("Açık profil", "Open profile"), ("Kapalı profil", "Private profile"), ("Bekleyen istek yok.", "No pending requests."),
     ("Birbirinizin profillerini ve gönderilerini göremezsiniz.", "You won't be able to see each other's profiles or posts."),

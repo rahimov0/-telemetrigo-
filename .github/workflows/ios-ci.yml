@@ -21,3 +21,8 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: KrovaCore testleri
+        working-directory: ios/Core
+        run: |
+          swift test 2>&1 | tee test.log | grep -E "error:|failed|Executed|XCTAssert" | tail -60 || true
+          grep -q "with 0 failures" test.log

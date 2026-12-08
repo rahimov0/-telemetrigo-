@@ -1013,8 +1013,6 @@ struct RecordScreen: View {
 }
 
 // MARK: Özet ekranı
-struct Split: Identifiable { let id: Int; let len: Double; let time: Double; let ele: Double? }
-
 struct ActivityDetail: View {
     @AppStorage("canShare") private var canShare = false
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
@@ -1029,8 +1027,7 @@ struct ActivityDetail: View {
     }
     @State private var coords: [CLLocationCoordinate2D] = []
     @State private var segs: [RouteSeg] = []
-    @State private var splits: [Split] = []
-    @State private var elev: [(Double, Double)] = []
+    @State private var stats = ActivityStats.empty   // bölümler, yükseklik profili, iniş, rakım (tek kaynaktan)
     @State private var steps: Int?
     @State private var cam: MapCameraPosition = .automatic
     @State private var photo = false
@@ -1057,6 +1054,7 @@ struct ActivityDetail: View {
                     typeSuggestion
                     cutNote
                     statsPanel
+                    if !isManual { detailsPanel }
                     qualityNote
                     VStack(spacing: 10) {
                         Button { photo = true } label: { Label(L("Fotoğrafa ekle"), systemImage: "photo") }.buttonStyle(AccButton(height: 52))
@@ -1065,18 +1063,8 @@ struct ActivityDetail: View {
                             if coords.count > 1 { Button { flyover = true } label: { Label(L("Flyover videosu"), systemImage: "globe.europe.africa.fill") }.buttonStyle(GhostButton(height: 52)) }
                         }
                     }
-                    if elev.count > 2 {
-                        Panel {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Label(L("Yükseklik"), systemImage: "mountain.2.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.cElev)
-                                Chart(elev.indices, id: \.self) { i in
-                                    AreaMark(x: .value("km", elev[i].0), y: .value("m", elev[i].1)).foregroundStyle(LinearGradient(colors: [Theme.cElev.opacity(0.35), Theme.cElev.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                                    LineMark(x: .value("km", elev[i].0), y: .value("m", elev[i].1)).foregroundStyle(Theme.cElev)
-                                }.chartYScale(domain: .automatic(includesZero: false)).frame(height: 140)
-                            }
-                        }
-                    }
-                    if !splits.isEmpty { splitsPanel }
+                    if stats.profile.count > 2 { elevationPanel }
+                    if !stats.splits.isEmpty { splitsPanel }
                 }.padding(.horizontal, 16)
             }.padding(.bottom, 24 + Theme.tabBarSpace)
         }
@@ -1093,6 +1081,7 @@ struct ActivityDetail: View {
             }
         }
         .task { compute() }
+        .onChange(of: unitsPref) { _, _ in compute() }
         .sheet(isPresented: $editManual) { ManualEntrySheet(act: act, editing: a) { _ in }.modifier(AppearanceScheme()) }
         .sheet(isPresented: $photo) { PhotoEditorSheet(gpx: act.gpxText(a), name: a.type.title(a.start), type: a.type.rawValue, steps: steps, kcal: Cal.active(a), lead: a).environmentObject(model) }
         .sheet(isPresented: $videoPick) {
@@ -1123,7 +1112,7 @@ struct ActivityDetail: View {
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
                 .environment(\.colorScheme, .dark)
                 .frame(height: 330)
-                .overlay(alignment: .bottomLeading) {
+                .overlay(alignment: .bottomTrailing) {   // sol alt köşe Apple'ın harita yazısına ayrılmış
                     HStack(spacing: 8) {
                         Text(L("Yavaş")).font(.caption2.weight(.bold)).foregroundStyle(Theme.text)
                         Capsule().fill(LinearGradient(colors: [speedColor(0), speedColor(0.5), speedColor(1)], startPoint: .leading, endPoint: .trailing)).frame(width: 64, height: 6)
@@ -1177,19 +1166,64 @@ struct ActivityDetail: View {
                 }
                 Divider().overlay(Theme.line)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 18) {
-                    StatCell(label: L("Süre"), value: Fmt.dur(a.moving), tint: Theme.cTime, big: true)
+                    StatCell(label: isManual ? L("Süre") : L("Hareket süresi"), value: Fmt.dur(a.moving), tint: Theme.cTime, big: true)
                     if let k = kcal { StatCell(label: L("Aktif kalori"), value: Fmt.num(k), unit: "kcal", tint: Theme.cKcal, big: true) }
-                    else if a.type.kind.countsCalories { Button { showSettings = true } label: { StatCell(label: L("Aktif kalori"), value: "—", unit: "kilonu gir", tint: Theme.cKcal, big: true) }.buttonStyle(.plain) }
+                    else if a.type.kind.countsCalories { Button { showSettings = true } label: { StatCell(label: L("Aktif kalori"), value: "—", unit: L("kilonu gir"), tint: Theme.cKcal, big: true) }.buttonStyle(.plain) }
                     if a.type.pace { StatCell(label: L("Ort. tempo"), value: Fmt.pace(avg), unit: Units.paceUnit, tint: Theme.cPace, big: true) }
                     else { StatCell(label: L("Ort. hız"), value: Fmt.num(Units.speed(avg), 1), unit: Units.speedUnit, tint: Theme.cPace, big: true) }
                     if !isManual {
                         StatCell(label: a.baro == true ? L("Yükseliş (barometre)") : L("Yükseliş"), value: Fmt.num(Units.elev(a.gain)), unit: Units.elevUnit, tint: Theme.cElev, big: true)
-                        if a.type.pace { StatCell(label: "En iyi tempo", value: Fmt.pace(min(a.maxSpeed, a.type.maxPlausible)), unit: Units.paceUnit, tint: Theme.cMax, big: true) }
-                        else { StatCell(label: L("Maks hız"), value: Fmt.num(Units.speed(min(a.maxSpeed, a.type.maxPlausible))), unit: Units.speedUnit, tint: Theme.cMax, big: true) }
+                        // Tempoda anlık GPS hızı yanıltıcı (tek sıçrama yeter): en hızlı tam km/mil gösterilir
+                        if a.type.pace {
+                            if let f = stats.fastest { StatCell(label: Units.imperial ? L("En hızlı mil") : L("En hızlı km"), value: Fmt.pace(f.length / max(1, f.time)), unit: Units.paceUnit, tint: Theme.cMax, big: true) }
+                        } else { StatCell(label: L("Maks hız"), value: Fmt.num(Units.speed(min(a.maxSpeed, a.type.maxPlausible))), unit: Units.speedUnit, tint: Theme.cMax, big: true) }
                     }
                     if let s = steps, s > 0 { StatCell(label: L("Adım"), value: s.formatted(.number.locale(AppLang.locale)), tint: Theme.cSteps, big: true) }
-                    else if !isManual { StatCell(label: L("Geçen süre"), value: Fmt.dur((a.end ?? a.start).timeIntervalSince(a.start)), big: true) }
                 }
+            }
+        }
+    }
+
+    /// Ek değerler: toplam süre, iniş, rakım, kadans, adım uzunluğu (yalnızca anlamlı olanlar)
+    @ViewBuilder private var detailsPanel: some View {
+        let elapsed = (a.end ?? a.start).timeIntervalSince(a.start)
+        let cad: Double? = steps.flatMap { s in s > 0 && a.moving > 60 ? Double(s) / (a.moving / 60) : nil }
+        let stride: Double? = steps.flatMap { s in s > 0 && a.distance > 100 ? a.distance / Double(s) : nil }
+        let cadOK = a.type.pace && cad.map { (40...240).contains($0) } == true
+        let strideOK = a.type.pace && stride.map { (0.3...2.5).contains($0) } == true
+        let hasAlt = stats.minAlt != nil && stats.maxAlt != nil
+        Panel {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 14) {
+                if elapsed > 0 { StatCell(label: L("Toplam süre"), value: Fmt.dur(max(elapsed, a.moving))) }
+                if let d = stats.descent { StatCell(label: L("İniş"), value: Fmt.num(Units.elev(d)), unit: Units.elevUnit, tint: Theme.cElev) }
+                if hasAlt, let lo = stats.minAlt, let hi = stats.maxAlt {
+                    StatCell(label: L("Rakım"), value: Fmt.num(Units.elev(lo)) + "–" + Fmt.num(Units.elev(hi)), unit: Units.elevUnit, tint: Theme.cElev)
+                }
+                if cadOK, let c = cad { StatCell(label: L("Kadans"), value: Fmt.num(c), unit: L("adım/dk"), tint: Theme.cSteps) }
+                if strideOK, let st = stride { StatCell(label: L("Adım uzunluğu"), value: Fmt.num(Units.imperial ? st * 3.28084 : st, 2), unit: Units.imperial ? "ft" : "m", tint: Theme.cSteps) }
+            }
+        }
+    }
+
+    private var elevationPanel: some View {
+        let ys = stats.profile.map { Units.elev($0.alt) }
+        let lo0 = ys.min() ?? 0, hi0 = ys.max() ?? 0
+        let minSpan = Units.imperial ? 60.0 : 20.0                 // düz rotada küçük oynamalar dağ gibi görünmesin
+        let pad = max(minSpan - (hi0 - lo0), 0) / 2 + (hi0 - lo0) * 0.1
+        let lo = (lo0 - pad).rounded(.down), hi = (hi0 + pad).rounded(.up)
+        return Panel {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(L("Yükseklik"), systemImage: "mountain.2.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.cElev)
+                Chart(stats.profile.indices, id: \.self) { i in
+                    let x = stats.profile[i].distance / Units.distDiv, y = ys[i]
+                    AreaMark(x: .value(Units.distUnit, x), yStart: .value(Units.elevUnit, lo), yEnd: .value(Units.elevUnit, y))
+                        .foregroundStyle(LinearGradient(colors: [Theme.cElev.opacity(0.35), Theme.cElev.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    LineMark(x: .value(Units.distUnit, x), y: .value(Units.elevUnit, y)).foregroundStyle(Theme.cElev)
+                }
+                .chartYScale(domain: lo...hi)
+                .chartXAxisLabel(Units.distUnit, alignment: .trailing)
+                .chartYAxisLabel(Units.elevUnit)
+                .frame(height: 140)
             }
         }
     }
@@ -1197,22 +1231,27 @@ struct ActivityDetail: View {
     private var splitsPanel: some View {
         Panel {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("Kilometre bölümleri")).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text).padding(.bottom, 6)
-                let rates = splits.map { $0.time / max($0.len, 1) }
+                Text(Units.imperial ? L("Mil bölümleri") : L("Kilometre bölümleri")).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text).padding(.bottom, 6)
+                let rows = stats.splits
+                let rates = rows.map { $0.time / max($0.length, 1) }
                 let best = rates.min() ?? 1, worst = rates.max() ?? 1
+                let fastestId = rows.filter(\.full).count >= 2 ? stats.fastest?.id : nil
                 HStack {
-                    Text("Km").frame(width: 40, alignment: .leading)
+                    Text(Units.imperial ? "Mi" : "Km").frame(width: 40, alignment: .leading)
                     Text(a.type.pace ? L("Tempo") : L("Hız")).frame(width: 84, alignment: .leading)
-                    Text(L("Yükseklik")).frame(width: 70, alignment: .leading)
+                    Text(L("Yükseliş")).frame(width: 70, alignment: .leading)
                     Spacer()
                 }.font(.caption).foregroundStyle(Theme.text3)
-                ForEach(splits) { s in
-                    let r = s.time / max(s.len, 1)
+                ForEach(rows) { s in
+                    let r = s.time / max(s.length, 1)
                     let t = worst > best ? 1 - (r - best) / (worst - best) : 1
                     HStack {
-                        Text(s.len < 999 ? Fmt.num(s.len / Units.distDiv, 2) : "\(s.id)").frame(width: 40, alignment: .leading)
-                        Text(a.type.pace ? Fmt.pace(s.len / max(1, s.time)) : Fmt.num(Units.speed(s.len / max(1, s.time)), 1)).foregroundStyle(Theme.cPace).frame(width: 84, alignment: .leading)
-                        Text(s.ele.map { ($0 >= 0 ? "+" : "") + Fmt.num(Units.elev($0)) + " " + Units.elevUnit } ?? "—").foregroundStyle(Theme.text2).frame(width: 70, alignment: .leading)
+                        Text(s.full ? "\(s.id)" : Fmt.num(s.length / Units.distDiv, 2)).frame(width: 40, alignment: .leading)
+                        HStack(spacing: 4) {
+                            Text(a.type.pace ? Fmt.pace(s.length / max(1, s.time)) : Fmt.num(Units.speed(s.length / max(1, s.time)), 1)).foregroundStyle(Theme.cPace)
+                            if s.id == fastestId { Image(systemName: "bolt.fill").font(.caption2).foregroundStyle(Theme.cMax).accessibilityLabel(L("En hızlı")) }
+                        }.frame(width: 84, alignment: .leading)
+                        Text(s.gain.map { "+" + Fmt.num(Units.elev($0)) + " " + Units.elevUnit } ?? "—").foregroundStyle(Theme.text2).frame(width: 70, alignment: .leading)
                         GeometryReader { g in
                             Capsule().fill(speedColor(1 - t)).frame(width: max(8, g.size.width * (0.35 + 0.65 * t)), height: 8).frame(maxHeight: .infinity, alignment: .center)
                         }
@@ -1248,22 +1287,9 @@ struct ActivityDetail: View {
         let span = MKCoordinateSpan(latitudeDelta: max((lats.max()! - lats.min()!) * 1.5, 0.004), longitudeDelta: max((lons.max()! - lons.min()!) * 1.5, 0.004))
         cam = .region(MKCoordinateRegion(center: c, span: span))
         if a.type.pace { health.steps(from: a.start, to: a.end ?? Date()) { steps = $0 } }
-        var dist = 0.0, mv = 0.0, k = 1, lastT = 0.0, lastE: Double? = pts.first?.al
-        var sp: [Split] = [], el: [(Double, Double)] = []
-        for i in 1..<pts.count {
-            let p = pts[i - 1], q = pts[i], dt = q.t - p.t
-            let d = CLLocation(latitude: p.la, longitude: p.lo).distance(from: CLLocation(latitude: q.la, longitude: q.lo))
-            let v = q.sp ?? d / max(dt, 0.1)
-            if dt < 30, v >= a.type.stopSpeed { dist += d; mv += dt }
-            if let e = q.al, i % 5 == 0 { el.append((dist / Units.distDiv, Units.elev(e))) }
-            if dist >= Double(k) * 1000 {
-                sp.append(Split(id: k, len: 1000, time: mv - lastT, ele: q.al.flatMap { e in lastE.map { e - $0 } }))
-                lastT = mv; lastE = q.al; k += 1
-            }
-        }
-        let rest = dist - Double(k - 1) * 1000
-        if rest > 50 { sp.append(Split(id: k, len: rest, time: mv - lastT, ele: pts.last?.al.flatMap { e in lastE.map { e - $0 } })) }
-        splits = sp; elev = el
+        let samples = pts.map { TrackSample(t: $0.t, lat: $0.la, lon: $0.lo, alt: $0.al, speed: $0.sp) }
+        stats = ActivityStats.compute(samples, totalDistance: a.distance, movingTime: a.moving, totalGain: a.gain,
+                                      unit: Units.distDiv, stopSpeed: a.type.stopSpeed)
     }
 }
 

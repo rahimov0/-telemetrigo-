@@ -481,11 +481,11 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         let per = Int((seg / Double(ev)).rounded())                     // birim başına sn
         let msg: String
         if en {
-            let u = mi ? (n == 1 ? "mile" : "miles") : (n == 1 ? "kilometre" : "kilometres"), u1 = mi ? "mile" : "kilometre"
-            let last = ev == 1 ? "Last \(u1)" : "Last \(ev) \(mi ? "miles" : "kilometres")"
+            let u = mi ? (n == 1 ? "mile" : "miles") : (n == 1 ? "kilometer" : "kilometers"), u1 = mi ? "mile" : "kilometer"
+            let last = ev == 1 ? "Last \(u1)" : "Last \(ev) \(mi ? "miles" : "kilometers")"
             msg = type.pace
                 ? "\(n) \(u). \(last): \(per / 60) minutes \(per % 60) seconds\(ev == 1 ? "" : " per \(u1)")."
-                : "\(n) \(u). \(last) at \(lastV), average \(avgV) \(mi ? "miles" : "kilometres") per hour."
+                : "\(n) \(u). \(last) at \(lastV), average \(avgV) \(mi ? "miles" : "kilometers") per hour."
         } else {
             let u = mi ? "mil" : "kilometre"
             let lastT = ev == 1 ? (mi ? "Son milde" : "Son kilometrede") : "Son \(ev) \(u)de"

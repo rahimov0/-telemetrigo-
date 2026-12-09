@@ -126,3 +126,55 @@ public struct ActivityStats: Sendable {
         return 2 * 6_371_008.8 * asin(min(1, x.squareRoot()))
     }
 }
+
+/// Dakikalık adım toplamı (Sağlık'tan; iPhone ve Watch çift sayımı Apple tarafından ayıklanmış).
+public struct StepBucket: Sendable, Equatable {
+    public let start: Double, end: Double, count: Double   // sn (epoch), sn, adım
+    public init(start: Double, end: Double, count: Double) { self.start = start; self.end = end; self.count = count }
+}
+
+/// Kadans ve adım uzunluğu: adımlar ve mesafe YALNIZCA hareket halindeki aralıklarda ölçülür.
+/// (Duraklama, bekleme ya da ayakta durma sırasında sayılan adımlar mesafeyle eşleşmediği için değerleri bozar.)
+public struct StepMetrics: Sendable, Equatable {
+    public let steps: Double          // hareket aralıklarındaki adım
+    public let seconds: Double        // hareket aralıklarının toplamı
+    public let distance: Double       // aynı aralıklardaki mesafe
+    public var cadence: Double { seconds > 0 ? steps / (seconds / 60) : 0 }
+    public var stride: Double { steps > 0 ? distance / steps : 0 }
+
+    /// Hız eşiğinin üstünde ilerlenen aralıklar ve her birindeki mesafe.
+    public static func movingIntervals(_ s: [TrackSample], stopSpeed: Double) -> [(a: Double, b: Double, dist: Double)] {
+        var out: [(a: Double, b: Double, dist: Double)] = []
+        guard s.count > 1 else { return out }
+        for i in 1..<s.count {
+            let dt = s[i].t - s[i - 1].t
+            guard dt > 0, dt < 30 else { continue }
+            let seg = ActivityStats.haversine(s[i - 1].lat, s[i - 1].lon, s[i].lat, s[i].lon)
+            let v = s[i].speed ?? seg / dt
+            if v >= stopSpeed { out.append((s[i - 1].t, s[i].t, seg)) }
+        }
+        return out
+    }
+
+    /// Her adım kovası, hareket aralıklarıyla örtüştüğü oranda sayılır.
+    public static func compute(buckets: [StepBucket], moving: [(a: Double, b: Double, dist: Double)]) -> StepMetrics {
+        var steps = 0.0, secs = 0.0, dist = 0.0
+        for m in moving { secs += m.b - m.a; dist += m.dist }
+        for bk in buckets where bk.end > bk.start {
+            var mv = 0.0
+            for m in moving { mv += max(0, min(bk.end, m.b) - max(bk.start, m.a)) }
+            steps += bk.count * min(1, mv / (bk.end - bk.start))
+        }
+        return StepMetrics(steps: steps, seconds: secs, distance: dist)
+    }
+
+    /// Makul değilse nil: yürüyüş ve koşu için kadans 60–230 adım/dk, adım uzunluğu 0,3–2,5 m ve en az 2 dk hareket.
+    public func plausible(run: Bool) -> (cadence: Double, stride: Double)? {
+        guard seconds >= 120, steps >= 100, distance >= 100 else { return nil }
+        let c = cadence, st = stride
+        guard (60...230).contains(c), (0.3...2.5).contains(st) else { return nil }
+        // Yürüyüş tipinde kadans 160'ı, adım 1,5 m'yi geçmez: aşıyorsa veri yanlış eşleşmiştir
+        if !run && (c > 160 || st > 1.5) { return nil }
+        return (c, st)
+    }
+}

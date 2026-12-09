@@ -181,6 +181,23 @@ final class HealthManager: ObservableObject {
         store.execute(q)
     }
 
+    /// Aktivite süresindeki dakikalık adım toplamları (kadans ve adım uzunluğunu yalnızca hareket aralıklarında hesaplamak için)
+    func stepBuckets(from: Date, to: Date, _ done: @escaping ([StepBucket]) -> Void) {
+        guard connected, Self.available, to > from else { done([]); return }
+        let pred = HKQuery.predicateForSamples(withStart: from, end: to, options: [])
+        let q = HKStatisticsCollectionQuery(quantityType: stepType, quantitySamplePredicate: pred, options: .cumulativeSum,
+                                            anchorDate: from, intervalComponents: DateComponents(minute: 1))
+        q.initialResultsHandler = { _, res, _ in
+            var out: [StepBucket] = []
+            res?.enumerateStatistics(from: from, to: to) { st, _ in
+                let v = st.sumQuantity()?.doubleValue(for: .count()) ?? 0
+                if v > 0 { out.append(StepBucket(start: max(from, st.startDate).timeIntervalSince1970, end: min(to, st.endDate).timeIntervalSince1970, count: v)) }
+            }
+            DispatchQueue.main.async { done(out) }
+        }
+        store.execute(q)
+    }
+
     /// Bitmiş aktiviteyi Sağlık'a antrenman ve rota olarak yaz
     func save(_ a: Activity, points: [TrackPoint]) {
         guard connected, write, Self.available, a.type.kind.writesToHealth, let end = a.end else { return }

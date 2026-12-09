@@ -73,4 +73,34 @@ final class ActivityStatsTests: XCTestCase {
         let s = track([2, 2])
         XCTAssertTrue(ActivityStats.compute(s, totalDistance: 4, movingTime: 2, totalGain: 0, unit: 1000, stopSpeed: 0.5).splits.isEmpty)
     }
+
+    // MARK: adım ölçümleri (yalnızca hareket aralıkları)
+
+    func testStepsCountedOnlyWhileMoving() {
+        // 600 sn yürüyüş (1,4 m/sn) + 600 sn duruş + 600 sn yürüyüş
+        let s = track(Array(repeating: 1.4, count: 600) + Array(repeating: 0.0, count: 600) + Array(repeating: 1.4, count: 600))
+        let mv = StepMetrics.movingIntervals(s, stopSpeed: 0.5)
+        // Dakikalık kovalar: yürürken 110 adım, dururken 20 adım (ayakta kıpırdama)
+        var b: [StepBucket] = []
+        for m in 0..<30 { b.append(StepBucket(start: Double(m) * 60, end: Double(m + 1) * 60, count: (10..<20).contains(m) ? 20 : 110)) }
+        let r = StepMetrics.compute(buckets: b, moving: mv)
+        XCTAssertEqual(r.steps, 20 * 110, accuracy: 120)          // duruş adımları dışarıda
+        XCTAssertEqual(r.seconds, 1200, accuracy: 2)
+        XCTAssertEqual(r.cadence, 110, accuracy: 3)
+        XCTAssertEqual(r.stride, 1680 / 2200, accuracy: 0.03)
+        XCTAssertNotNil(r.plausible(run: false))
+    }
+
+    func testImplausibleStepDataIsHidden() {
+        // 2,5 km için 5114 adım ve 72 dk: adım uzunluğu 0,49 m, kadans 71 → yürüyüşte makul sınırda, ama kovalar hareketle örtüşmüyorsa gizlenir
+        let few = StepMetrics(steps: 50, seconds: 600, distance: 700)            // az adım
+        XCTAssertNil(few.plausible(run: false))
+        let tooLongStride = StepMetrics(steps: 400, seconds: 600, distance: 1000) // 2,5 m adım, yürüyüş
+        XCTAssertNil(tooLongStride.plausible(run: false))
+        let short = StepMetrics(steps: 150, seconds: 60, distance: 120)           // 1 dk: yetersiz
+        XCTAssertNil(short.plausible(run: false))
+        let run = StepMetrics(steps: 900, seconds: 300, distance: 900)            // 180 adım/dk, 1 m
+        XCTAssertNotNil(run.plausible(run: true))
+        XCTAssertNil(run.plausible(run: false))                                   // yürüyüşte 180 kadans olmaz
+    }
 }

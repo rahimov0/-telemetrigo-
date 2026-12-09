@@ -1011,6 +1011,7 @@ struct ActivityDetail: View {
     @State private var stats = ActivityStats.empty   // bölümler, yükseklik profili, iniş, rakım (tek kaynaktan)
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 56
     @State private var steps: Int?
+    @State private var stepMetrics: StepMetrics?   // adım ve mesafe yalnızca hareket aralıklarında
     @State private var cam: MapCameraPosition = .automatic
     @State private var photo = false
     @State private var videoPick = false
@@ -1189,10 +1190,8 @@ struct ActivityDetail: View {
     /// Ek değerler: toplam süre, iniş, rakım, kadans, adım uzunluğu (yalnızca anlamlı olanlar)
     @ViewBuilder private var detailsPanel: some View {
         let elapsed = (a.end ?? a.start).timeIntervalSince(a.start)
-        let cad: Double? = steps.flatMap { s in s > 0 && a.moving > 60 ? Double(s) / (a.moving / 60) : nil }
-        let stride: Double? = steps.flatMap { s in s > 0 && a.distance > 100 ? a.distance / Double(s) : nil }
-        let cadOK = a.type.pace && cad.map { (40...240).contains($0) } == true
-        let strideOK = a.type.pace && stride.map { (0.3...2.5).contains($0) } == true
+        let sm = stepMetrics?.plausible(run: a.type == .kosu)
+        let cadOK = a.type.pace && sm != nil, strideOK = cadOK
         let hasAlt = stats.minAlt != nil && stats.maxAlt != nil
         let showElapsed = elapsed - a.moving >= 60          // duraklama yoksa aynı sayıyı tekrar gösterme
         if showElapsed || stats.descent != nil || hasAlt || cadOK || strideOK {
@@ -1203,8 +1202,8 @@ struct ActivityDetail: View {
                 if hasAlt, let lo = stats.minAlt, let hi = stats.maxAlt {
                     StatCell(label: L("Rakım"), value: Fmt.num(Units.elev(lo)) + "–" + Fmt.num(Units.elev(hi)), unit: Units.elevUnit, tint: Theme.cElev)
                 }
-                if cadOK, let c = cad { StatCell(label: L("Kadans"), value: Fmt.num(c), unit: L("adım/dk"), tint: Theme.cSteps) }
-                if strideOK, let st = stride { StatCell(label: L("Adım uzunluğu"), value: Fmt.num(Units.imperial ? st * 3.28084 : st, 2), unit: Units.imperial ? "ft" : "m", tint: Theme.cSteps) }
+                if cadOK, let c = sm?.cadence { StatCell(label: L("Kadans"), value: Fmt.num(c), unit: L("adım/dk"), tint: Theme.cSteps) }
+                if strideOK, let st = sm?.stride { StatCell(label: L("Adım uzunluğu"), value: Fmt.num(Units.imperial ? st * 3.28084 : st, 2), unit: Units.imperial ? "ft" : "m", tint: Theme.cSteps) }
             }
         }
         }
@@ -1293,6 +1292,10 @@ struct ActivityDetail: View {
         cam = .region(MKCoordinateRegion(center: c, span: span))
         if a.type.pace { health.steps(from: a.start, to: a.end ?? Date()) { steps = $0 } }
         let samples = pts.map { TrackSample(t: $0.t, lat: $0.la, lon: $0.lo, alt: $0.al, speed: $0.sp) }
+        if a.type.pace {
+            let mv = StepMetrics.movingIntervals(samples, stopSpeed: a.type.stopSpeed)
+            health.stepBuckets(from: a.start, to: a.end ?? Date()) { stepMetrics = StepMetrics.compute(buckets: $0, moving: mv) }
+        }
         stats = ActivityStats.compute(samples, totalDistance: a.distance, movingTime: a.moving, totalGain: a.gain,
                                       unit: Units.distDiv, stopSpeed: a.type.stopSpeed)
     }

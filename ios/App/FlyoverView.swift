@@ -254,7 +254,7 @@ struct FlyoverView: View {
         let lats = tr.samples.map { $0.lat }, lons = tr.samples.map { $0.lon }
         let mid = (lat: (lats.min()! + lats.max()!) / 2, lon: (lons.min()! + lons.max()!) / 2)
         let extent = max(FlyoverTrack.meters((lats.min()!, lons.min()!), (lats.max()!, lons.max()!)), 300)
-        let wide = min(max(extent * 3.4, 1800), 120_000)
+        let wide = min(max(extent * 5.2, 2200), 160_000)   // dikey ekranda dar yatay açı: rotanın tamamı sığsın
         let intro = ease(p / 0.12), outro = ease((p - 0.9) / 0.1)
         let pos = tr.state(at: p)
         var head = mixAngle(0, pos.heading, intro), dist = mix(wide, follow, intro), pitch = mix(0, 60, intro)

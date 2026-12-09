@@ -7,7 +7,10 @@ export const fmtDur = s => {
 };
 export const fmtPace = mps => { if (!(mps > 0.3)) return '—'; const s = Math.round(1000 / mps); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const fmtKm = (m, d = 2) => (m / 1000).toFixed(m >= 100000 ? 1 : d).replace('.', ',');
-export const fmtNum = (v, d = 0) => v.toFixed(d).replace('.', ',');
+export const fmtNum = (v, d = 0) => {   // Türkçe biçim: 5.114 · 12,5
+  const [i, f] = v.toFixed(d).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : '');
+};
 
 export function guessType(g) {
   const v = g.total / Math.max(1, (g.end - g.start) / 1000);
@@ -35,10 +38,11 @@ export function analyze(g, type, fix) {
     const mv = !(g.still?.[i] && g.still?.[i - 1]) && dt < 30 && (dd[i] - dd[i - 1]) / Math.max(dt, 0.001) > 0.3;
     moving[i] = moving[i - 1] + (mv ? dt : 0);
   }
-  if (fix && fix.dist > 0 && fix.moving > 0 && dd[n - 1] > 0 && moving[n - 1] > 0) {
-    const kd = fix.dist / dd[n - 1], km = fix.moving / moving[n - 1];
+  if (fix && fix.dist > 0 && fix.moving > 0 && dd[n - 1] > 0) {
+    const kd = fix.dist / dd[n - 1], km = moving[n - 1] > 0 ? fix.moving / moving[n - 1] : 0;
     if (kd > 0.5 && kd < 2) for (let i = 0; i < n; i++) dd[i] *= kd;
     if (km > 0.3 && km < 3) for (let i = 0; i < n; i++) moving[i] *= km;
+    else for (let i = 0; i < n; i++) moving[i] = fix.moving * dd[i] / dd[n - 1];   // ham süre güvenilmez: mesafeyle orantılı dağıt
   }
   const movingTime = moving[n - 1], elapsed = (g.end - g.start) / 1000, dist = dd[n - 1];
   const avg = movingTime > 0 ? dist / movingTime : 0;
@@ -61,6 +65,11 @@ export function analyze(g, type, fix) {
     let ref = eleS[0];
     for (let i = 1; i < n; i++) { const d = eleS[i] - ref; if (d >= 2) { gain += d; ref = eleS[i]; } else if (d <= -2) { loss -= d; ref = eleS[i]; } }
   }
+  // Uygulamanın ölçtüğü yükseliş verildiyse o geçerli; iniş, net değişimle tutarlı kalır (yükseliş − iniş = net)
+  if (fix && isFinite(fix.gain) && fix.gain >= 0) {
+    gain = fix.gain;
+    if (eleS) loss = Math.max(0, gain - (eleS[n - 1] - eleS[0]));
+  }
   // km splitleri (son kısmi split dahil)
   const splits = []; const step = 1000; let k = 1, prevT = 0, prevE = eleS ? eleS[0] : NaN, prevI = 0;
   const at = (arr, i, f) => arr[i] + (arr[i + 1] - arr[i]) * f;
@@ -74,6 +83,12 @@ export function analyze(g, type, fix) {
   }
   const rest = dist - (k - 1) * step;
   if (rest > 50) splits.push({ km: k, len: rest, time: movingTime - prevT, ele: eleS ? eleS[n - 1] - prevE : NaN, i0: prevI, i1: n - 1, partial: true });
+  // Tempolu türlerde "en iyi" = en hızlı tam km (uygulamadaki gibi); anlık GPS sıçraması gösterilmez.
+  // Hızlı türlerde uygulamanın ölçtüğü maks hız verildiyse o kullanılır.
+  if (TYPES[type]?.pace) {
+    const full = splits.filter(s => !s.partial && s.time > 0);
+    vmax = full.length ? Math.max(...full.map(s => s.len / s.time)) : avg;
+  } else if (fix && fix.max > 0) vmax = fix.max;
   return { type, dist, dd, movingTime, elapsed, avg, vmax, gain, loss, splits, eleS, moving, start: g.start, end: g.end, pace: !!TYPES[type]?.pace };
 }
 

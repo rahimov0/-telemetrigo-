@@ -1309,7 +1309,10 @@ struct PhotoEditorSheet: View {
     var lead: Activity? = nil
     var manual: [String: Any]? { lead?.manual == true ? ["dist": lead!.distance, "moving": lead!.moving] : nil }
     /// GPS aktivitesinde editör de uygulamanın mesafe ve süresini kullansın (görseldeki değerler gönderi altındakilerle aynı olsun)
-    var fix: [String: Any]? { guard let l = lead, l.manual != true, l.distance > 0, l.moving > 0 else { return nil }; return ["dist": l.distance, "moving": l.moving] }
+    var fix: [String: Any]? {
+        guard let l = lead, l.manual != true, l.distance > 0, l.moving > 0 else { return nil }
+        return ["dist": l.distance, "moving": l.moving, "gain": l.gain, "max": min(l.maxSpeed, l.type.maxPlausible)]
+    }
     var replacing: ProfilePost? = nil      // profildeki bir paylaşımı düzenliyorsak: yeni görsel onun yerine geçer
     var restore: [String: Any]? = nil      // önceki editör ayarları ve kaynak fotoğraf
     @State private var editState: String?

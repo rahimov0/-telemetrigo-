@@ -105,7 +105,7 @@ async function openDetail(id, edit) {
   const st = [
     ['Mesafe', `${fmtKm(A.dist)}<small>km</small>`], ['Hareket süresi', fmtDur(A.movingTime)],
     A.pace ? ['Ort. tempo', `${fmtPace(A.avg)}<small>/km</small>`] : ['Ort. hız', `${fmtNum(A.avg * 3.6, 1)}<small>km/h</small>`],
-    A.pace ? ['En iyi tempo', `${fmtPace(A.vmax)}<small>/km</small>`] : ['Maks hız', `${fmtNum(A.vmax * 3.6)}<small>km/h</small>`],
+    A.pace ? ['En hızlı km', `${fmtPace(A.vmax)}<small>/km</small>`] : ['Maks hız', `${fmtNum(A.vmax * 3.6)}<small>km/h</small>`],
     ['Yükseliş', g.hasEle ? `${fmtNum(A.gain)}<small>m</small>` : '—'], ['Geçen süre', fmtDur(A.elapsed)],
   ];
   $('dStats').innerHTML = st.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
@@ -293,7 +293,7 @@ function renderFields() {
     if (cur.rec.manual && (k === 'gain' || k === 'max')) continue;
     if (cur.rec.manual && ed.fields.includes(k)) ed.fields = ed.fields.filter(x => x !== k);
     const b = document.createElement('button'); b.type = 'button';
-    b.textContent = k === 'pace' ? (cur.A.pace ? 'Tempo' : 'Ort. hız') : k === 'max' ? (cur.A.pace ? 'En iyi tempo' : 'Maks hız') : name;
+    b.textContent = k === 'pace' ? (cur.A.pace ? 'Tempo' : 'Ort. hız') : k === 'max' ? (cur.A.pace ? 'En hızlı km' : 'Maks hız') : name;
     b.className = ed.fields.includes(k) ? 'on' : '';
     b.onclick = () => {
       if (ed.fields.includes(k)) ed.fields = ed.fields.filter(x => x !== k); else if (ed.fields.length < MAX_FIELDS) ed.fields.push(k);

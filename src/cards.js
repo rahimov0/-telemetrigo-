@@ -24,7 +24,7 @@ export async function importNative() {
       const id = 'a' + Date.parse((P.gpx.match(/<time>([^<]+)<\/time>/) || [])[1] || '');
       if (!id || id === 'aNaN') continue;
       const old = await getAct(id);
-      if (old) { if (P.fix && !old.fix) { old.fix = P.fix; await putAct(old); } continue; }   // eski kayda uygulamanın değerleri eklenir
+      if (old) { if (P.fix && JSON.stringify(P.fix) !== JSON.stringify(old.fix)) { old.fix = P.fix; await putAct(old); } continue; }   // eski kayda uygulamanın değerleri eklenir
       const g = parseGpx(P.gpx, P.type ? { type: P.type } : {}), type = P.type || (TYPES[g.type] ? g.type : guessType(g)), A = applyManual(analyze(g, type, P.fix), P.manual);
       await putAct({ id, name: P.name || g.name || 'GPX', type, start: g.start, end: g.end, dist: A.dist, moving: A.movingTime, gpx: P.gpx, src: 'app', steps: P.steps || null, kcal: P.kcal || null, manual: P.manual || null, fix: P.fix || null });
     } catch (e) { console.warn("import", e.message); }

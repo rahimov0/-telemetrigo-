@@ -29,7 +29,7 @@ export function fieldValue(k, A) {
     case 'elapsed': return ['Geçen süre', fmtDur(A.elapsed), ''];
     case 'pace': return A.pace ? ['Tempo', fmtPace(A.avg), '/km'] : ['Ort. hız', fmtNum(A.avg * 3.6, 1), 'km/h'];
     case 'gain': return ['Yükseliş', isFinite(A.gain) ? fmtNum(A.gain) : '—', 'm'];
-    case 'max': return A.pace ? ['En iyi tempo', fmtPace(A.vmax), '/km'] : ['Maks hız', fmtNum(A.vmax * 3.6), 'km/h'];
+    case 'max': return A.pace ? ['En hızlı km', fmtPace(A.vmax), '/km'] : ['Maks hız', fmtNum(A.vmax * 3.6), 'km/h'];
   }
   return ['', '', ''];
 }

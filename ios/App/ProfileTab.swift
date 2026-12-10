@@ -91,6 +91,28 @@ final class ProfileStore: ObservableObject {
         }
     }
 
+    /// Hesapla giriş yapınca sunucudaki paylaşımlar bu cihazda yoksa (yeni cihaz, yeniden kurulum) geri yüklenir
+    func restoreRemote(_ remote: [RemotePost], account: AccountStore) async {
+        let have = Set(posts.compactMap { $0.remoteId })
+        let missing = remote.filter { !have.contains($0.id) }
+        guard !missing.isEmpty else { return }
+        let urls = await account.signedURLs(missing.map { $0.media_path })
+        for r in missing {
+            guard let u = urls[r.media_path], let (data, resp) = try? await URLSession.shared.data(from: u),
+                  (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300, UIImage(data: data) != nil else { continue }
+            let id = UUID().uuidString, file = "\(id).jpg"
+            guard (try? data.write(to: Self.dir.appendingPathComponent(file), options: .atomic)) != nil else { continue }
+            await MainActor.run {
+                guard !self.posts.contains(where: { $0.remoteId == r.id }) else { return }
+                var p = ProfilePost(id: id, file: file, date: r.date ?? Date(), title: r.caption ?? "", type: r.activity_kind ?? "", caption: r.caption ?? "")
+                p.remoteId = r.id; p.hidden = false; p.capSynced = r.caption ?? ""; p.statsSynced = true; p.dateSynced = true
+                self.posts.append(p)
+                self.posts.sort { $0.date > $1.date }
+                self.save()
+            }
+        }
+    }
+
     /// Sabitlenenler önce, sonra yeniden eskiye
     var ordered: [ProfilePost] { posts.filter { $0.pinned } + posts.filter { !$0.pinned } }
     static let maxPins = 3
@@ -353,6 +375,7 @@ struct ProfileTab: View {
         guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; notifBadge = 0; return }
         // Ağ hatası ya da iptal edilen istek (sayfayı yenileme, sekme değişimi) son bilinen sayıları silmesin: yalnızca başarılı yanıt yazılır
         if let s = await account.summary(me) { sum = s }
+        await store.restoreRemote(await account.fetchPosts(of: me), account: account)
         pending = await account.followList("requests").count
         let seen = notifSeen
         notifBadge = await account.notifications().filter { ($0.date?.timeIntervalSince1970 ?? 0) > seen }.count

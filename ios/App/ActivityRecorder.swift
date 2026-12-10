@@ -209,7 +209,7 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         vguard = VehicleGuard(kind: type.kind); idle = IdleTracker(); vehicleCut = nil; vehicleAskedAt = nil
         snoozeUntil = .distantPast; idleAsked = false; promptKind = nil
         registerCategories()
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if !QA.has("-qaStore") { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         saveMeta(a)
         lm.activityType = type.clType
         lm.allowsBackgroundLocationUpdates = true

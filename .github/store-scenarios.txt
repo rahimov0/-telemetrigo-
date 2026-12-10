@@ -1,8 +1,10 @@
-1_ozet|-qaTab 0 -qaStore|10
+1_ozet|-qaTab 0 -qaStore -qaPeriod week|10
 2_detay|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-bike|12
-3_detay_alt|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -qaBottom|12
+3_detay_orman|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike|12
 4_flyover|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -qaFlyover|28
 5_editor|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-run -qaPhoto|16
 6_kayit|-qaTab 0 -qaStore -qaOpen record -qaRecStart|45
 7_profil|-qaLogin -qaStore -qaStorePosts -qaTab 2|14
-8_akis|-qaLogin -qaStore -qaTab 1|18
+8_gonderi|-qaLogin -qaStore -qaStorePosts -qaTab 2 -qaPost|14
+9_ozet_gun|-qaTab 0 -qaStore|10
+10_ozet_ay|-qaTab 0 -qaStore -qaPeriod month|10

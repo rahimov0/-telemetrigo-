@@ -31,7 +31,7 @@ jobs:
       - name: Eski CI sertifikalarını temizle
         run: |
           pip3 install --break-system-packages -q pyjwt cryptography || pip3 install -q pyjwt cryptography
-          python3 ../.github/scripts/asc_clean_certs.py
+          python3 ../.github/scripts/asc_clean_certs.py || echo "sertifika temizliği atlandı (Apple API hatası)"
       - name: Proje
         run: brew install xcodegen && xcodegen generate
       - name: Arşivle

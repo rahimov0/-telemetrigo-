@@ -73,6 +73,11 @@ private enum Keychain {
 
     init() {
         MediaSigner.shared.account = self
+        if QA.has("-qaDemo") {
+            Keychain.delete(); UserDefaults.standard.removeObject(forKey: "profileCache")
+            Task { await demoLogin("demo", "Krova-Demo-2026") }
+            return
+        }
         if QA.has("-qaLogin") {   // QA (yalnızca simülatör denetimi): test hesabına giriş
             Keychain.delete(); UserDefaults.standard.removeObject(forKey: "profileCache")
             Task { await qaLogin() }
@@ -89,6 +94,17 @@ private enum Keychain {
         var req = URLRequest(url: Backend.url.appendingPathComponent("functions/v1/qa-login")); req.httpMethod = "POST"
         req.setValue(Backend.key, forHTTPHeaderField: "apikey")
         guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { return }
+        try? store(d); await loadProfile()
+    }
+
+    /// App Review demo girişi: kullanıcı adı/şifre sunucuda denetlenir, hazır içerikli demo hesaba oturum verir
+    func demoLogin(_ user: String, _ pass: String) async {
+        busy = true; defer { busy = false }
+        var req = URLRequest(url: Backend.url.appendingPathComponent("functions/v1/demo-login")); req.httpMethod = "POST"
+        req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = safeJSON(["username": user, "password": pass]); req.timeoutInterval = 60
+        guard let (d, r) = try? await URLSession.shared.data(for: req) else { error = L("Giriş sunucuya ulaşamadı. Bağlantını kontrol et."); return }
+        guard (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { error = L("Kullanıcı adı veya şifre yanlış."); return }
         try? store(d); await loadProfile()
     }
 
@@ -273,6 +289,9 @@ struct AccountSheet: View {
     @State private var nickError: String?
     @State private var terms = false
     @State private var confirmDelete = false
+    @State private var showDemo = false
+    @State private var demoUser = ""
+    @State private var demoPass = ""
     @State private var pick: PhotosPickerItem?
     @State private var avatar: UIImage?
     @State private var askDiscard = false
@@ -345,7 +364,14 @@ struct AccountSheet: View {
             SignInWithAppleButton(.continue, onRequest: account.prepare, onCompletion: account.complete)
                 .signInWithAppleButtonStyle(.white).frame(height: 48).clipShape(RoundedRectangle(cornerRadius: 12))
             Text(L("Boy, kilo ve sağlık verilerin hiçbir zaman sunucuya gönderilmez.")).font(.caption).foregroundStyle(Theme.text3)
+            Button(L("Demo hesabıyla gir (App Review)")) { showDemo = true }.font(.footnote).foregroundStyle(Theme.text2)
         }
+        .alert(L("Demo girişi"), isPresented: $showDemo) {
+            TextField(L("Kullanıcı adı"), text: $demoUser).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField(L("Şifre"), text: $demoPass)
+            Button(L("Giriş yap")) { let u = demoUser, p = demoPass; demoPass = ""; Task { await account.demoLogin(u, p) } }
+            Button(L("Vazgeç"), role: .cancel) { demoPass = "" }
+        } message: { Text(L("Uygulamayı incelemek için hazırlanmış demo hesaba girer.")) }
     }
 
     @ViewBuilder private var form: some View {

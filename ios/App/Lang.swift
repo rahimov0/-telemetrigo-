@@ -25,6 +25,8 @@ func L(_ s: String) -> String { AppLang.isEnglish ? (enStrings[s] ?? s) : s }
 func LF(_ s: String, _ args: CVarArg...) -> String { String(format: L(s), arguments: args) }
 
 private let enPairs: [(String, String)] = [
+    ("Demo hesabıyla gir (App Review)", "Sign in with demo account (App Review)"), ("Demo girişi", "Demo sign-in"), ("Kullanıcı adı", "Username"), ("Şifre", "Password"), ("Giriş yap", "Sign in"),
+    ("Uygulamayı incelemek için hazırlanmış demo hesaba girer.", "Signs in to a prepared demo account for reviewing the app."), ("Kullanıcı adı veya şifre yanlış.", "Wrong username or password."),
     ("3D bina ve arazi", "3D buildings and terrain"), ("Takip etmek, Akış'ı görmek ve gönderi paylaşmak için hesap aç.", "Create an account to follow people, see the Feed and share posts."),
     ("Akış yüklenemedi. Aşağı çekerek yenile.", "Couldn't load the Feed. Pull down to refresh."),
     ("Tümünü temizle", "Clear all"), ("Tüm bildirimler silinsin mi?", "Clear all notifications?"), ("Bekleyen takip istekleri silinmez.", "Pending follow requests are kept."),

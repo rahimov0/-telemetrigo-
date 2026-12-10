@@ -278,6 +278,18 @@ struct ProfileTab: View {
         .task(id: account.profile?.id) { await reloadSocial() }
         .task {
             // QA (yalnızca simülatör denetimi): örnek gönderiler, gönderi ayrıntısı ve kilit sekmesi
+            if QA.has("-qaStorePosts") && store.posts.isEmpty {
+                let items: [(Int, String, String, String, String, String, String, String)] = [
+                    (0, "Koşu", "kosu", "5,64", "33:00", "5:51 /km", "Sabah koşusu, Moda sahili", "qa-run"),
+                    (1, "Tırmanış", "tirmanis", "5,40", "1:18:20", "14:30 /km", "Belgrad Ormanı'nda hafta sonu", "qa-hike"),
+                    (2, "Bisiklet", "bisiklet", "20,1", "1:02:00", "19,4 km/s", "Boğaz kıyısında akşam turu", "qa-bike"),
+                ]
+                for it in items.reversed() {
+                    if let d = QAArt.post(it.0, title: it.1, km: it.3, time: it.4, pace: it.5).jpegData(compressionQuality: 0.85) {
+                        store.add(data: d, ext: "jpg", title: it.1, type: it.2, caption: it.6, activityId: it.7)
+                    }
+                }
+            }
             if QA.has("-qaPosts") && store.posts.isEmpty {
                 for (i, c) in [(0, "Sabah koşusu, sahil boyunca"), (1, "")] {
                     let r = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1350)).image { ctx in

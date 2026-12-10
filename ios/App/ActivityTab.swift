@@ -287,14 +287,22 @@ struct ActivityTab: View {
         .onChange(of: act.autoEnded) { _, _ in showRecord = false }
         .task {
             // QA: örnek aktiviteler ve istenen ekranı açma (yalnızca simülatör denetiminde)
-            if QA.has("-qaSeed") && act.activities.isEmpty {
+            if QA.has("-qaStore") && act.activities.isEmpty {   // mağaza görselleri: gerçekçi rotalar
+                let now = Date(), h = 3600.0
+                act.qaSeedRoute(id: "qa-run", type: .kosu, start: now.addingTimeInterval(-4 * h), lat0: 40.9772, lon0: 29.0262, secs: 1980, speed: 2.85, heading: 1.75, bend: 0.5, period: 160, climb: 12)
+                act.qaSeedRoute(id: "qa-walk2", type: .yuruyus, start: now.addingTimeInterval(-27 * h), lat0: 40.9905, lon0: 29.0255, secs: 2400, speed: 1.3, heading: 0.8, bend: 1.3, period: 110, climb: 9)
+                act.qaSeedRoute(id: "qa-bike", type: .bisiklet, start: now.addingTimeInterval(-51 * h), lat0: 41.0420, lon0: 29.0070, secs: 3720, speed: 5.4, heading: 0.62, bend: 0.14, period: 320, climb: 38)
+                act.qaSeedRoute(id: "qa-hike", type: .tirmanis, start: now.addingTimeInterval(-75 * h), lat0: 41.1830, lon0: 28.9930, secs: 4700, speed: 1.15, heading: 0.5, bend: 1.2, period: 230, climb: 95)
+                act.qaSeedRoute(id: "qa-motor", type: .motor, start: now.addingTimeInterval(-99 * h), lat0: 41.1700, lon0: 29.0600, secs: 3300, speed: 13.5, heading: 1.1, bend: 0.35, period: 500, climb: 140)
+                _ = act.saveManual(type: .yuruyus, start: now.addingTimeInterval(-123 * h), duration: 2400, distance: 3100, kcal: nil)
+            } else if QA.has("-qaSeed") && act.activities.isEmpty {
                 let now = Date()
                 _ = act.saveManual(type: .kosu, start: now.addingTimeInterval(-3 * 3600), duration: 1820, distance: 5200, kcal: 340)
                 _ = act.saveManual(type: .yuruyus, start: now.addingTimeInterval(-26 * 3600), duration: 2700, distance: 3400, kcal: nil)
                 _ = act.saveManual(type: .bisiklet, start: now.addingTimeInterval(-50 * 3600), duration: 3600, distance: 18500, kcal: 420)
                 _ = act.qaSeedWalk(start: now.addingTimeInterval(-5 * 3600))
             }
-            if QA.has("-qaDetail"), let w = act.activities.first(where: { $0.id == "qa-walk" }) {
+            if QA.has("-qaDetail"), let w = act.activities.first(where: { $0.id == (QA.value("-qaDetailId") ?? "qa-walk") }) {
                 try? await Task.sleep(nanoseconds: 1_000_000_000); path = [w]
             }
             switch QA.value("-qaPeriod") {   // QA: hafta / ay / yıl görünümü
@@ -304,7 +312,9 @@ struct ActivityTab: View {
             default: break
             }
             switch QA.value("-qaOpen") {
-            case "record": try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
+            case "record":
+                try? await Task.sleep(nanoseconds: 800_000_000); showRecord = true
+                if QA.has("-qaRecStart") { try? await Task.sleep(nanoseconds: 2_500_000_000); act.type = .kosu; act.start() }
             case "manual": try? await Task.sleep(nanoseconds: 800_000_000); showManual = true
             case "settings": try? await Task.sleep(nanoseconds: 800_000_000); showSettings = true
             default: break
@@ -1098,7 +1108,8 @@ struct ActivityDetail: View {
         .task { compute() }
         .onChange(of: unitsPref) { _, _ in compute() }
         .sheet(isPresented: $editManual) { ManualEntrySheet(act: act, editing: a) { _ in }.modifier(AppearanceScheme()) }
-        .sheet(isPresented: $photo) { PhotoEditorSheet(gpx: act.gpxText(a), name: a.type.title(a.start), type: a.type.rawValue, steps: steps, kcal: Cal.active(a), lead: a).environmentObject(model) }
+        .sheet(isPresented: $photo) { PhotoEditorSheet(gpx: act.gpxText(a), name: a.type.title(a.start), type: a.type.rawValue, steps: steps, kcal: Cal.active(a), lead: a,
+                                       restore: QA.has("-qaStore") ? QAArt.restore(kind: a.type == .bisiklet ? 2 : (a.type == .tirmanis ? 1 : 0)) : nil).environmentObject(model) }
         .sheet(isPresented: $videoPick) {
             SourceSheet(a: a, videoOnly: true) { choice in
                 videoPick = false

@@ -37,8 +37,10 @@ jobs:
             while IFS='|' read -r name flags wait; do
               [ -z "$name" ] && continue
               xcrun simctl terminate $UDID tr.rahimov.telemetrigo || true
+              case "$flags" in *-qaRecStart*) xcrun simctl location $UDID start --speed=3 --distance=4 40.9772,29.0262 40.9768,29.0300 40.9755,29.0345 40.9742,29.0390 40.9728,29.0440 40.9712,29.0490 || true;; esac
               xcrun simctl launch $UDID tr.rahimov.telemetrigo $LANGARGS -qaSeed $flags
               sleep $wait; xcrun simctl io $UDID screenshot shots/$L/$name.png
+              xcrun simctl location $UDID set 40.9905,29.0255 || true
             done < ../.github/store-scenarios.txt
           done
           python3 -c "

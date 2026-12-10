@@ -324,6 +324,28 @@ final class ActivityRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         return a
     }
 
+    /// Yalnızca simülatör mağaza görselleri (-qaStore): verilen konumda gerçekçi GPS rotası
+    func qaSeedRoute(id: String, type: ActType, start: Date, lat0: Double, lon0: Double, secs: Int, speed: Double, heading: Double, bend: Double, period: Double, climb: Double) {
+        var a = Activity(id: id, type: type, start: start)
+        var pts: [TrackPoint] = [], la = lat0, lo = lon0, t = start.timeIntervalSince1970, dist = 0.0, vmax = 0.0
+        var rng = SystemRandomNumberGenerator()
+        for i in 0..<secs {
+            let x = Double(i)
+            let v = speed * (1 + 0.12 * sin(x / 80) + 0.05 * sin(x / 23))
+            let h = heading + bend * sin(x / period) + x / Double(secs) * 0.8
+            la += v * cos(h) / 111_195; lo += v * sin(h) / (111_195 * cos(la * .pi / 180))
+            let alt = 18 + climb * sin(.pi * x / Double(secs)) + 2.5 * sin(x / 40) + Double.random(in: -0.3...0.3, using: &rng)
+            t += 1; dist += v; vmax = max(vmax, v)
+            pts.append(TrackPoint(t: t, la: la, lo: lo, al: alt, ha: 5, sp: v))
+        }
+        let body = pts.compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
+        try? body.write(to: pointsURL(a.id), atomically: true, encoding: .utf8)
+        a.end = Date(timeIntervalSince1970: t); a.moving = Double(secs)
+        a.distance = dist; a.maxSpeed = vmax * 1.2; a.gain = Self.gain(pts)
+        saveMeta(a)
+        activities.append(a); activities.sort { $0.start > $1.start }
+    }
+
     func delete(_ a: Activity) {
         for u in [pointsURL(a.id), metaURL(a.id), gpxURL(a)] { try? FileManager.default.removeItem(at: u) }
         activities.removeAll { $0.id == a.id }

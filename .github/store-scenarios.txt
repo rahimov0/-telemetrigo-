@@ -1,3 +1,8 @@
-1_ozet|-qaTab 0|8
-2_kayit|-qaTab 0 -qaOpen record|8
-3_aktivite_gir|-qaTab 0 -qaOpen manual|8
+1_ozet|-qaTab 0 -qaStore|10
+2_detay|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-bike|12
+3_detay_alt|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -qaBottom|12
+4_flyover|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -qaFlyover|28
+5_editor|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-run -qaPhoto|16
+6_kayit|-qaTab 0 -qaStore -qaOpen record -qaRecStart|45
+7_profil|-qaLogin -qaStore -qaStorePosts -qaTab 2|14
+8_akis|-qaLogin -qaStore -qaTab 1|18

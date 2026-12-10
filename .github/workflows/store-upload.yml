@@ -1,0 +1,17 @@
+name: Mağaza görsellerini yükle
+on: { workflow_dispatch: {} }
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: store-final, path: shots }
+      - name: ASC'ye yükle
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          pip3 install -q pyjwt cryptography requests
+          python3 tools/asc_shots.py

@@ -16,7 +16,7 @@ const EN = {
   'Rota ve değerler fotoğrafın üstüne yerleşir': 'The route and values are placed on top of your photo',
   'Rotayı ve değerleri sürükleyerek taşı. Fotoğrafı kaydırmak için boş alanı sürükle.': 'Drag the route and values to move them. Drag empty space to pan the photo.',
   'Başlangıç ve bitişi gizle': 'Hide start and finish', 'Evinin veya işyerinin yeri belli olmasın (200 m)': 'Keep your home or workplace private (200 m)',
-  'Boyut': 'Size', 'Şablon': 'Template', 'Yazı': 'Text', 'Değerler': 'Values', 'İmza': 'Signature', 'İmza stili': 'Signature style', 'Harita': 'Map', 'Sayfalar': 'Pages',
+  'Boyut': 'Size', 'Şablon': 'Template', 'Yazı': 'Text', 'Renk': 'Color', 'Renkli': 'Colored', 'Orta': 'Medium', 'Değerler': 'Values', 'İmza': 'Signature', 'İmza stili': 'Signature style', 'Harita': 'Map', 'Sayfalar': 'Pages',
   'Gösterilecek değerler': 'Values to show', 'Harita arka planı': 'Map background', 'Harita biçimi': 'Map shape', 'Rota rengi': 'Route color', 'Rota çizgisi': 'Route line',
   'Yazı rengi': 'Text color', 'Yazı tipi': 'Font', 'Seçili blok boyutu': 'Selected block size', 'Konum': 'Position', 'Paylaşım': 'Sharing', 'Kaydet / Paylaş': 'Save / Share',
   'K rota logosu ve KROVA yazısı': 'K route logo and KROVA text', 'Profilde paylaş': 'Share to profile', 'Dışa paylaş': 'Share externally', 'İndir': 'Download', 'Sil': 'Delete', 'Geri': 'Back',

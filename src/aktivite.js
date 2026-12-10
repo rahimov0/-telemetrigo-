@@ -276,7 +276,7 @@ function openEditor() {
   sg('signPos', { altorta: 'Alt orta', solalt: 'Sol alt', sagalt: 'Sağ alt', ust: 'Üst orta' }, 'signPos');
   sg('signSize', { k: 'Küçük', o: 'Orta', b: 'Büyük' }, 'signSize');
   sg('signLine', { alt: 'Açık', yok: 'Kapalı' }, 'signLine');
-  document.querySelectorAll('.dockTabs button').forEach(b => { if (b.textContent === 'Harita' || b.textContent === 'Renk') b.style.display = cur.rec.manual ? 'none' : ''; });
+  document.querySelectorAll('.dockTabs button').forEach(b => { if (b.textContent === TX('Harita') || b.textContent === TX('Renk')) b.style.display = cur.rec.manual ? 'none' : ''; });
   renderFields(); $('addPh').classList.toggle('hidden', !!ed.photo);
   $('hide').checked = ed.hide; $('sign').checked = ed.sign; $('signBox').classList.toggle('hidden', !ed.sign);
   $('edBack').href = '#' + cur.rec.id;
@@ -465,7 +465,7 @@ function buildDock() {
     ['Gizlilik', () => [$('hide').closest('.opt-row')]],
   ];
   const parts = {}; groups.forEach(([n, f]) => { const w = mk('div', 'dk-g'); w.append(...f()); parts[n] = w; pane.append(w); });
-  const show = n => { Object.entries(parts).forEach(([k, w]) => { w.hidden = k !== n; }); [...tabs.children].forEach(b => b.classList.toggle('on', b.textContent === n)); pane.scrollTop = 0; };
+  const show = n => { Object.entries(parts).forEach(([k, w]) => { w.hidden = k !== n; }); [...tabs.children].forEach(b => b.classList.toggle('on', b.textContent === TX(n))); pane.scrollTop = 0; };
   groups.forEach(([n]) => tabs.append(tabButton(n, () => show(n))));
   const prof = $('expProfile'); prof.className = 'btn primary'; prof.textContent = 'Profilde paylaş'; prof.style.cssText = '';
   // Uygulamada tek dışa aktarma düğmesi: sistem paylaşım menüsü (içinde "Görüntüyü Kaydet" de var); ikinci "İndir" düğmesi aynı işi gördüğü için yok

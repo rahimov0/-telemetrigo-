@@ -42,30 +42,73 @@ struct ProfilePost: Codable, Identifiable, Hashable {
 
 /// Yerel profil: ad, fotoğraf ve paylaşılan görsellerin galerisi (hesap/sunucu yok, yalnızca bu cihazda)
 final class ProfileStore: ObservableObject {
-    @Published var name: String = UserDefaults.standard.string(forKey: "profName") ?? "" { didSet { UserDefaults.standard.set(name, forKey: "profName") } }
+    /// Hangi hesaba ait olduğu (nil: hesapsız/yerel kullanım). Her hesabın verisi ayrı klasörde durur; çıkış yapınca ya da hesap değişince diğerinin verisi görünmez.
+    private(set) var owner: String?
+    private(set) var dir: URL
+    @Published var name: String = "" { didSet { UserDefaults.standard.set(name, forKey: nameKey(owner)) } }
     @Published var posts: [ProfilePost] = []
     @Published var avatar: UIImage?
     @Published var cover: UIImage?
 
-    static let dir: URL = {
-        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Profil", isDirectory: true)
+    private static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    static func folder(for owner: String?) -> URL {
+        let d = documents.appendingPathComponent(owner.map { "Profil_" + $0 } ?? "Profil", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
-    }()
-    private var indexURL: URL { Self.dir.appendingPathComponent("gonderiler.json") }
-    private var avatarURL: URL { Self.dir.appendingPathComponent("avatar.jpg") }
-    private var coverURL: URL { Self.dir.appendingPathComponent("cover.jpg") }
+    }
+    private func nameKey(_ o: String?) -> String { o.map { "profName_" + $0 } ?? "profName" }
+    private var indexURL: URL { dir.appendingPathComponent("gonderiler.json") }
+    private var avatarURL: URL { dir.appendingPathComponent("avatar.jpg") }
+    private var coverURL: URL { dir.appendingPathComponent("cover.jpg") }
 
     init() {
+        let o = AccountStore.savedUserId()
+        owner = o; dir = Self.folder(for: o)
+        load()
+    }
+
+    private func load() {
         let d = JSONDecoder(); d.dateDecodingStrategy = .millisecondsSince1970
         if let data = try? Data(contentsOf: indexURL), let p = try? d.decode([ProfilePost].self, from: data) {
             posts = p.filter { FileManager.default.fileExists(atPath: url(for: $0).path) }
-        }
+        } else { posts = [] }
         avatar = UIImage(contentsOfFile: avatarURL.path)
         cover = UIImage(contentsOfFile: coverURL.path)
+        name = UserDefaults.standard.string(forKey: nameKey(owner)) ?? ""
     }
 
-    func url(for p: ProfilePost) -> URL { Self.dir.appendingPathComponent(p.file) }
+    /// Oturum değişince (giriş, çıkış, başka hesap) o hesabın klasörüne geçer
+    func switchOwner(_ uid: String?) {
+        let key = uid?.lowercased()
+        guard key != owner else { return }
+        let ud = UserDefaults.standard
+        for f in ["avatarRemoved", "coverRemoved"] { ud.set(ud.bool(forKey: f), forKey: f + "_" + (owner ?? "")) }
+        owner = key; dir = Self.folder(for: key)
+        for f in ["avatarRemoved", "coverRemoved"] { ud.set(ud.bool(forKey: f + "_" + (key ?? "")), forKey: f) }
+        load()
+    }
+
+    /// Hesap açılmadan önce bu cihazda biriken yerel paylaşımlar, giriş yapan ilk gerçek hesaba devredilir (demo hesap almaz)
+    func adoptLegacy(serverIDs: Set<String>) {
+        guard let o = owner, !UserDefaults.standard.bool(forKey: "legacyAdopted") else { return }
+        let legacy = Self.folder(for: nil)
+        let items = (try? FileManager.default.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
+        UserDefaults.standard.set(true, forKey: "legacyAdopted")
+        guard !items.isEmpty else { return }
+        for u in items { try? FileManager.default.moveItem(at: u, to: dir.appendingPathComponent(u.lastPathComponent)) }
+        if let n = UserDefaults.standard.string(forKey: "profName"), !n.isEmpty { UserDefaults.standard.set(n, forKey: nameKey(o)); UserDefaults.standard.removeObject(forKey: "profName") }
+        load()
+        // Başka hesaptan sızmış sunucu kayıtları (sunucuda bu hesaba ait olmayan) yerelden temizlenir
+        if !serverIDs.isEmpty {
+            for p in posts where p.remoteId != nil && !serverIDs.contains(p.remoteId!) {
+                try? FileManager.default.removeItem(at: url(for: p))
+                posts.removeAll { $0.id == p.id }
+            }
+            save()
+        }
+    }
+
+    func url(for p: ProfilePost) -> URL { dir.appendingPathComponent(p.file) }
 
     /// Dışa aktarılan görseli galeriye kopyalar (video dosyaları eklenmez)
     func add(imageAt src: URL, title: String, type: String) {
@@ -73,7 +116,7 @@ final class ProfileStore: ObservableObject {
         guard ["jpg", "jpeg", "png", "heic"].contains(ext) else { return }
         let id = UUID().uuidString
         let file = "\(id).\(ext)"
-        do { try FileManager.default.copyItem(at: src, to: Self.dir.appendingPathComponent(file)) } catch { return }
+        do { try FileManager.default.copyItem(at: src, to: dir.appendingPathComponent(file)) } catch { return }
         DispatchQueue.main.async {
             self.posts.insert(ProfilePost(id: id, file: file, date: Date(), title: title, type: type), at: 0)
             self.save()
@@ -83,7 +126,7 @@ final class ProfileStore: ObservableObject {
     /// Editörden gelen görseli (ham veri) galeriye ekler
     func add(data: Data, ext: String, title: String, type: String, caption: String = "", activityId: String? = nil, editState: String? = nil, editPhoto: String? = nil) {
         let id = UUID().uuidString, file = "\(id).\(ext == "png" ? "png" : "jpg")"
-        do { try data.write(to: Self.dir.appendingPathComponent(file), options: .atomic) } catch { return }
+        do { try data.write(to: dir.appendingPathComponent(file), options: .atomic) } catch { return }
         saveEdit(id, state: editState, photo: editPhoto)
         DispatchQueue.main.async {
             self.posts.insert(ProfilePost(id: id, file: file, date: Date(), title: title, type: type, caption: caption, activityId: activityId), at: 0)
@@ -94,16 +137,17 @@ final class ProfileStore: ObservableObject {
     /// Hesapla giriş yapınca sunucudaki paylaşımlar bu cihazda yoksa (yeni cihaz, yeniden kurulum) geri yüklenir
     func restoreRemote(_ remote: [RemotePost], account: AccountStore) async {
         let have = Set(posts.compactMap { $0.remoteId })
+        let ownerAtStart = owner
         let missing = remote.filter { !have.contains($0.id) }
         guard !missing.isEmpty else { return }
         let urls = await account.signedURLs(missing.map { $0.media_path })
         for r in missing {
             guard let u = urls[r.media_path], let (data, resp) = try? await URLSession.shared.data(from: u),
                   (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300, UIImage(data: data) != nil else { continue }
-            let id = UUID().uuidString, file = "\(id).jpg"
-            guard (try? data.write(to: Self.dir.appendingPathComponent(file), options: .atomic)) != nil else { continue }
+            let id = UUID().uuidString, file = "\(id).jpg", target = dir
+            guard owner == ownerAtStart, (try? data.write(to: target.appendingPathComponent(file), options: .atomic)) != nil else { continue }
             await MainActor.run {
-                guard !self.posts.contains(where: { $0.remoteId == r.id }) else { return }
+                guard self.owner == ownerAtStart, !self.posts.contains(where: { $0.remoteId == r.id }) else { return }
                 var p = ProfilePost(id: id, file: file, date: r.date ?? Date(), title: r.caption ?? "", type: r.activity_kind ?? "", caption: r.caption ?? "")
                 p.remoteId = r.id; p.hidden = false; p.capSynced = r.caption ?? ""; p.statsSynced = true; p.dateSynced = true
                 self.posts.append(p)
@@ -120,7 +164,7 @@ final class ProfileStore: ObservableObject {
     /// Düzenlenmiş görseli aynı paylaşımın yerine koyar (tarih, sabitleme ve bağlantı korunur)
     func replace(_ p: ProfilePost, data: Data, ext: String, caption: String, editState: String? = nil, editPhoto: String? = nil) {
         let file = "\(UUID().uuidString).\(ext == "png" ? "png" : "jpg")"
-        do { try data.write(to: Self.dir.appendingPathComponent(file), options: .atomic) } catch { return }
+        do { try data.write(to: dir.appendingPathComponent(file), options: .atomic) } catch { return }
         saveEdit(p.id, state: editState, photo: editPhoto)
         DispatchQueue.main.async {
             guard let i = self.posts.firstIndex(where: { $0.id == p.id }) else { return }
@@ -131,7 +175,7 @@ final class ProfileStore: ObservableObject {
         }
     }
     /// Yeniden düzenlemek için editör ayarları ve kaynak fotoğraf (base64)
-    private func editURL(_ id: String) -> URL { Self.dir.appendingPathComponent("\(id).edit.json") }
+    private func editURL(_ id: String) -> URL { dir.appendingPathComponent("\(id).edit.json") }
     private func saveEdit(_ id: String, state: String?, photo: String?) {
         guard state != nil || photo != nil else { return }
         var d: [String: Any] = [:]
@@ -375,7 +419,9 @@ struct ProfileTab: View {
         guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; notifBadge = 0; return }
         // Ağ hatası ya da iptal edilen istek (sayfayı yenileme, sekme değişimi) son bilinen sayıları silmesin: yalnızca başarılı yanıt yazılır
         if let s = await account.summary(me) { sum = s }
-        await store.restoreRemote(await account.fetchPosts(of: me), account: account)
+        let remote = await account.fetchPosts(of: me)
+        if account.profile?.username != "krova_demo" { store.adoptLegacy(serverIDs: Set(remote.map { $0.id })) }
+        await store.restoreRemote(remote, account: account)
         pending = await account.followList("requests").count
         let seen = notifSeen
         notifBadge = await account.notifications().filter { ($0.date?.timeIntervalSince1970 ?? 0) > seen }.count

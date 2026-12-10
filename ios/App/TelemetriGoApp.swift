@@ -74,6 +74,7 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.health.save(a, points: self.activity.readPoints(a.id))
         }
+        MainActor.assumeIsolated { account.onOwner = { [weak self] uid in self?.profile.switchOwner(uid) } }
         let profilePub = MainActor.assumeIsolated { account.$profile }
         // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar
         Publishers.CombineLatest4(profile.$posts, profile.$avatar, profile.$cover, profilePub)

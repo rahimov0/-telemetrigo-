@@ -64,7 +64,14 @@ private enum Keychain {
     @Published private(set) var signedIn = false
     @Published var busy = false
     @Published var error: String?
-    private var session: AuthSession?
+    private var session: AuthSession? { didSet { onOwner?(session?.userId) } }
+    /// Oturum sahibi değişince (giriş/çıkış/başka hesap) çağrılır; yerel profil verisi hesaba göre ayrılır
+    var onOwner: ((String?) -> Void)?
+    /// Açılışta anahtarlıktaki oturumun kullanıcı kimliği
+    nonisolated static func savedUserId() -> String? {
+        guard let d = Keychain.read(), let s = try? JSONDecoder().decode(AuthSession.self, from: d) else { return nil }
+        return s.userId.lowercased()
+    }
     var userIdValue: String? { session?.userId }
     private var lastSig = 0
     /// Herkese açık paylaşım için hesap açık ve koşullar kabul edilmiş olmalı

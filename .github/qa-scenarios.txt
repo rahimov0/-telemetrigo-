@@ -1,3 +1,17 @@
-01_ozet|-qaTab 0|3|tr|light
-02_ozet_alt_koyu|-qaTab 0 -qaBottom|3|tr|dark
-04_ozet_koyu|-qaTab 0|3|tr|dark
+01_ozet|-qaTab 0|0|tr|light
+02_ozet_kaydir_koyu|-qaTab 0 -qaBottom|0|tr|dark
+03_hafta|-qaTab 0 -qaPeriod week|0|tr|light
+04_yil_koyu|-qaTab 0 -qaPeriod year|0|tr|dark
+05_surus_en|-qaTab 0 -ozetGroup drive|0|en|light
+06_detay|-qaTab 0 -qaDetail|0|tr|light
+07_detay_alt|-qaTab 0 -qaDetail -qaBottom|0|tr|light
+08_editor|-qaTab 0 -qaDetail -qaPhoto|6|tr|light
+08b_editor_en|-qaTab 0 -qaDetail -qaPhoto|6|en|dark
+08c_detay_en|-qaTab 0 -qaDetail|0|en|light
+09_kayit_en|-qaTab 0 -qaOpen record|0|en|dark
+10_ayarlar|-qaTab 0 -qaOpen settings|0|tr|light
+11_akis|-qaLogin -qaPosts -qaTab 1|16|tr|light
+12_profil|-qaLogin -qaPosts -qaTab 2|6|tr|dark
+13_gonderi|-qaLogin -qaPosts -qaTab 2 -qaPost|6|tr|light
+14_bildirim|-qaLogin -qaTab 2 -qaNotif|5|tr|light
+15_ara_en|-qaLogin -qaTab 2 -qaSearch|4|en|dark

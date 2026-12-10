@@ -247,7 +247,6 @@ struct ActivityTab: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 12) {
                     header
@@ -264,13 +263,10 @@ struct ActivityTab: View {
                 .id("\(period.rawValue)-\(groupRaw)")
                 .transition(.opacity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea(edges: .bottom)          // içerik ekranın en altına kadar uzanır (altta bant kalmaz)
-            recordButton                              // saydam yüzer düğme (güvenli alanda, sekme çubuğunun üstünde)
-            }
             .background(Glow())
             .toolbar(.hidden, for: .navigationBar)   // boş üst çubuk yer kaplamasın; ayar düğmesi başlık satırında
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
+            .overlay(alignment: .bottom) { recordButton }   // saydam yüzer düğme: içerik ekranın altına kadar uzanır
         }
         .onChange(of: path) { _, p in model.detailOpen = !p.isEmpty }       // ayrıntı sayfasında sekme çubuğu gizlenir
         .fullScreenCover(isPresented: $showRecord) {

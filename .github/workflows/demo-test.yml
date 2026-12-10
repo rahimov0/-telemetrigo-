@@ -1,0 +1,11 @@
+name: Demo girişi testi
+on: { workflow_dispatch: {} }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for i in 1 2; do
+            curl -s -m 90 -o r.json -w "status %{http_code} time %{time_total}\n" -X POST "https://fekpijcowutfvqlgrdpg.supabase.co/functions/v1/demo-login" -H "apikey: sb_publishable_v7prKukTOlfIncs8GWEDHQ_hoZ6cBNa" -H "Content-Type: application/json" -d '{"username":"demo","password":"Krova-Demo-2026"}'
+            python3 -c "import json;d=json.load(open('r.json'));print({k:(v if k in('error','expires_in') else '...') for k,v in d.items()})"
+          done

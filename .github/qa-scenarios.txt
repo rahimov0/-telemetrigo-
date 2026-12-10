@@ -1,3 +1,3 @@
-01_ozet|-qaTab 0|0|tr|light
-02_ozet_alt_koyu|-qaTab 0 -qaBottom|0|tr|dark
-03_hafta|-qaTab 0 -qaPeriod week|0|tr|light
+01_ozet|-qaTab 0|3|tr|light
+02_ozet_alt_koyu|-qaTab 0 -qaBottom|3|tr|dark
+04_ozet_koyu|-qaTab 0|3|tr|dark

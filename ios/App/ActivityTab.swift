@@ -260,6 +260,7 @@ struct ActivityTab: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .ignoresSafeArea(edges: .bottom)          // içerik ekranın en altına kadar uzanır (altta bant kalmaz)
                 .id("\(period.rawValue)-\(groupRaw)")
                 .transition(.opacity)
             }

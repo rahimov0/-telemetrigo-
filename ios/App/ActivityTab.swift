@@ -223,7 +223,7 @@ struct ActivityTab: View {
     }
     private func dayList(_ d: Date) -> [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: d) } }
 
-    /// Yarı saydam kayıt düğmesi: içeriğin altında kendi satırında durur (sekme çubuğunun hemen üstü), hiçbir şeyi kapatmaz
+    /// Yarı saydam yüzen kayıt düğmesi (sekme çubuğunun hemen üstü); arkası saydam, içerik altından görünür
     private var recordButton: some View {
         let idle = act.state == .idle
         let tint = idle ? Theme.err : act.type.color
@@ -266,7 +266,7 @@ struct ActivityTab: View {
             .background(Glow())
             .toolbar(.hidden, for: .navigationBar)   // boş üst çubuk yer kaplamasın; ayar düğmesi başlık satırında
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { recordButton }   // içerik düğmenin üstünde biter, düğme hiçbir şeyi kapatmaz
+            .overlay(alignment: .bottom) { recordButton }   // saydam yüzer düğme: içerik ekranın altına kadar uzanır
         }
         .onChange(of: path) { _, p in model.detailOpen = !p.isEmpty }       // ayrıntı sayfasında sekme çubuğu gizlenir
         .fullScreenCover(isPresented: $showRecord) {
@@ -577,7 +577,7 @@ struct ActivityTab: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 10)
                     }
                 }
-            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)   // alt boşluğu kayıt düğmesinin satırı verir
+            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // son satırlar kayıt düğmesinin ve sekme çubuğunun üstüne kaydırılabilsin
         }
         .scrollIndicators(.hidden)
         .mask(VStack(spacing: 0) {

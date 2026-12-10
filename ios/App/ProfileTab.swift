@@ -99,7 +99,8 @@ final class ProfileStore: ObservableObject {
         if let n = UserDefaults.standard.string(forKey: "profName"), !n.isEmpty { UserDefaults.standard.set(n, forKey: nameKey(o)); UserDefaults.standard.removeObject(forKey: "profName") }
         load()
         // Başka hesaptan sızmış sunucu kayıtları (sunucuda bu hesaba ait olmayan) yerelden temizlenir
-        if !serverIDs.isEmpty {
+        // (sunucu en çok 90 gönderi döner; liste doluysa eksik görünenler gerçekten silinmiş sayılmaz, dokunulmaz)
+        if !serverIDs.isEmpty, serverIDs.count < 90 {
             for p in posts where p.remoteId != nil && !serverIDs.contains(p.remoteId!) {
                 try? FileManager.default.removeItem(at: url(for: p))
                 posts.removeAll { $0.id == p.id }

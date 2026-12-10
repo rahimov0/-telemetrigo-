@@ -107,11 +107,6 @@ struct TypeIcon: View {
 
 // MARK: Aktivite akışı (ana ekran)
 
-private struct PageScrollKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct ActivityTab: View {
     @AppStorage("units") private var unitsPref = "metric"   // birim değişince ekran yenilensin
     @AppStorage("lang") private var langPref = "auto"
@@ -122,7 +117,6 @@ struct ActivityTab: View {
     @State private var path: [Activity] = []
     @State private var showRecord = false
     @State private var showManual = false
-    @State private var compactRec = false
     @State private var showSettings = false
     @AppStorage("showSteps") private var showSteps = true
     @AppStorage("goalKcal") private var goalKcal = 300.0
@@ -229,31 +223,26 @@ struct ActivityTab: View {
     }
     private func dayList(_ d: Date) -> [Activity] { acts.filter { Calendar.current.isDate($0.start, inSameDayAs: d) } }
 
-    /// Yarı saydam kayıt düğmesi: sayfa kaydırılınca yalnızca simgeye küçülür, tek dokunuşla kaydı açar
+    /// Yarı saydam kayıt düğmesi: içeriğin altında kendi satırında durur (sekme çubuğunun hemen üstü), hiçbir şeyi kapatmaz
     private var recordButton: some View {
         let idle = act.state == .idle
         let tint = idle ? Theme.err : act.type.color
-        return HStack {
-            if compactRec { Spacer(minLength: 0) }
-            Button { showRecord = true } label: {
-                HStack(spacing: compactRec ? 0 : 9) {
-                    Image(systemName: idle ? "record.circle.fill" : "waveform.path.ecg").font(.system(size: 22, weight: .semibold)).foregroundStyle(tint)
-                    if !compactRec {
-                        Text(idle ? L("Kayda başla") : LF("Kayda dön · %@", Fmt.dur(act.moving))).monospacedDigit()
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).transition(.opacity)
-                    }
-                }
-                .padding(.horizontal, compactRec ? 0 : 20).frame(width: compactRec ? 54 : nil, height: 54)
-                .background(Theme.bg.opacity(0.55), in: Capsule())          // altındaki yazı/düğme içinden okunmasın
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-                .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
+        return Button { showRecord = true } label: {
+            HStack(spacing: 9) {
+                Image(systemName: idle ? "record.circle.fill" : "waveform.path.ecg").font(.system(size: 22, weight: .semibold)).foregroundStyle(tint)
+                Text(idle ? L("Kayda başla") : LF("Kayda dön · %@", Fmt.dur(act.moving))).monospacedDigit()
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
             }
-            .buttonStyle(.plain).accessibilityLabel(idle ? L("Kayda başla") : L("Kayda dön"))
+            .padding(.horizontal, 22).frame(height: 54)
+            .background(Theme.bg.opacity(0.55), in: Capsule())
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
         }
-        .padding(.horizontal, 20)
+        .buttonStyle(.plain).accessibilityLabel(idle ? L("Kayda başla") : L("Kayda dön"))
+        .frame(maxWidth: .infinity)
+        .padding(.top, 6)
         .padding(.bottom, 10 + Theme.tabBarSpace)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: compactRec)
     }
 
     var body: some View {
@@ -276,10 +265,8 @@ struct ActivityTab: View {
             }
             .background(Glow())
             .toolbar(.hidden, for: .navigationBar)   // boş üst çubuk yer kaplamasın; ayar düğmesi başlık satırında
-            .onChange(of: period) { _, _ in compactRec = false }
-            .onChange(of: groupRaw) { _, _ in compactRec = false }
             .navigationDestination(for: Activity.self) { ActivityDetail(act: act, health: health, a: $0) }
-            .overlay(alignment: .bottom) { recordButton }
+            .safeAreaInset(edge: .bottom, spacing: 0) { recordButton }   // içerik düğmenin üstünde biter, düğme hiçbir şeyi kapatmaz
         }
         .onChange(of: path) { _, p in model.detailOpen = !p.isEmpty }       // ayrıntı sayfasında sekme çubuğu gizlenir
         .fullScreenCover(isPresented: $showRecord) {
@@ -560,7 +547,6 @@ struct ActivityTab: View {
     @ViewBuilder private func pageView(back: Int) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                GeometryReader { g in Color.clear.preference(key: PageScrollKey.self, value: g.frame(in: .named("pageScroll")).minY) }.frame(height: 0)
                 switch period {
                 case .day:
                     let d = dayFor(back)
@@ -591,12 +577,7 @@ struct ActivityTab: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 10)
                     }
                 }
-            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 76 + Theme.tabBarSpace)   // kayıt düğmesi ve sekme çubuğu için pay
-        }
-        .coordinateSpace(name: "pageScroll")
-        .onPreferenceChange(PageScrollKey.self) { y in
-            let c = y < -40
-            if c != compactRec { compactRec = c }
+            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)   // alt boşluğu kayıt düğmesinin satırı verir
         }
         .scrollIndicators(.hidden)
         .mask(VStack(spacing: 0) {

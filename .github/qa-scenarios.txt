@@ -8,7 +8,7 @@
 08_editor|-qaTab 0 -qaDetail -qaPhoto|6|tr|light
 09_kayit_en|-qaTab 0 -qaOpen record|0|en|dark
 10_ayarlar|-qaTab 0 -qaOpen settings|0|tr|light
-11_akis|-qaLogin -qaPosts -qaTab 1|6|tr|light
+11_akis|-qaLogin -qaPosts -qaTab 1|16|tr|light
 12_profil|-qaLogin -qaPosts -qaTab 2|6|tr|dark
 13_gonderi|-qaLogin -qaPosts -qaTab 2 -qaPost|6|tr|light
 14_bildirim|-qaLogin -qaTab 2 -qaNotif|5|tr|light

@@ -1,1 +1,1 @@
-d1_profil|-qaDemo -qaTab 2|30|tr|dark
+d1_profil|-qaDemo -qaTab 2|40|tr|dark

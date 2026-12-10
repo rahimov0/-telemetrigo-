@@ -2,34 +2,40 @@
 import { fitRoute, routePath, visibleRange, fmtDur, fmtPace, fmtKm, fmtNum } from './activity.js';
 import { drawTiles, MAP_STYLES } from './tiles.js';
 import { TYPES } from './store.js';
+import { TX, LOC } from './i18n.js';
 
 export const TEMPLATES = {
   rota: 'Rota + değerler', buyuk: 'Büyük rakam', liste: 'Dikey liste', bant: 'Alt bant', kart: 'Harita kartı', saydam: 'Saydam etiket',
 };
+for (const k in TEMPLATES) TEMPLATES[k] = TX(TEMPLATES[k]);
 export const SHAPES = { yuvarlak: 'Yuvarlak köşe', daire: 'Daire', keskin: 'Keskin' };
+for (const k in SHAPES) SHAPES[k] = TX(SHAPES[k]);
 export const TEXT_COLORS = { otomatik: 'Otomatik', beyaz: 'Beyaz', siyah: 'Siyah', rota: 'Rota rengi', sari: 'Sarı' };
+for (const k in TEXT_COLORS) TEXT_COLORS[k] = TX(TEXT_COLORS[k]);
 export const TEXT_HEX = { beyaz: '#FFFFFF', siyah: '#0A0A0A', sari: '#FFD23F' };
 export const FONTS = { standart: 'Standart', yuvarlak: 'Yuvarlak', mono: 'Teknik', serif: 'Klasik' };
+for (const k in FONTS) FONTS[k] = TX(FONTS[k]);
 export const MAX_FIELDS = 6;
 export const FORMATS = { '3:4': [1080, 1440], '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080], 'orij': null };
 export const ROUTE_COLORS = { turuncu: '#FF5A1F', beyaz: '#FFFFFF', sari: '#FFD23F', yesil: '#4ADE80', mavi: '#38BDF8', kirmizi: '#FB4D4D', siyah: '#0A0A0A' };
 export const FIELDS = {
   dist: 'Mesafe', time: 'Süre', pace: 'Tempo / hız', gain: 'Yükseliş', max: 'Maks hız', elapsed: 'Geçen süre', steps: 'Adım', kcal: 'Kalori',
 };
+for (const k in FIELDS) FIELDS[k] = TX(FIELDS[k]);
 const BASE = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, Roboto, Arial, sans-serif';
 const FONT_SETS = { standart: BASE, yuvarlak: 'ui-rounded, "SF Pro Rounded", ' + BASE, mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', serif: 'ui-serif, "New York", Georgia, serif' };
 let FONT = BASE;
 
 export function fieldValue(k, A) {
   switch (k) {
-    case 'dist': return ['Mesafe', fmtKm(A.dist), 'km'];
-    case 'time': return ['Süre', fmtDur(A.movingTime), ''];
-    case 'steps': return ['Adım', fmtNum(A.steps || 0), ''];
-    case 'kcal': return ['Kalori', fmtNum(A.kcal || 0), 'kcal'];
-    case 'elapsed': return ['Geçen süre', fmtDur(A.elapsed), ''];
-    case 'pace': return A.pace ? ['Tempo', fmtPace(A.avg), '/km'] : ['Ort. hız', fmtNum(A.avg * 3.6, 1), 'km/h'];
-    case 'gain': return ['Yükseliş', isFinite(A.gain) ? fmtNum(A.gain) : '—', 'm'];
-    case 'max': return A.pace ? ['En hızlı km', fmtPace(A.vmax), '/km'] : ['Maks hız', fmtNum(A.vmax * 3.6), 'km/h'];
+    case 'dist': return [TX('Mesafe'), fmtKm(A.dist), 'km'];
+    case 'time': return [TX('Süre'), fmtDur(A.movingTime), ''];
+    case 'steps': return [TX('Adım'), fmtNum(A.steps || 0), ''];
+    case 'kcal': return [TX('Kalori'), fmtNum(A.kcal || 0), 'kcal'];
+    case 'elapsed': return [TX('Geçen süre'), fmtDur(A.elapsed), ''];
+    case 'pace': return A.pace ? [TX('Tempo'), fmtPace(A.avg), '/km'] : [TX('Ort. hız'), fmtNum(A.avg * 3.6, 1), 'km/h'];
+    case 'gain': return [TX('Yükseliş'), isFinite(A.gain) ? fmtNum(A.gain) : '—', 'm'];
+    case 'max': return A.pace ? [TX('En hızlı km'), fmtPace(A.vmax), '/km'] : [TX('Maks hız'), fmtNum(A.vmax * 3.6), 'km/h'];
   }
   return ['', '', ''];
 }
@@ -198,7 +204,7 @@ function statsRow(ctx, w, h, s, A, color = '#fff', shadow = true) {
     const r = Math.floor(i / cols), inRow = r === rows - 1 ? n - cols * (rows - 1) : cols, c = i - r * cols, cw = w / inRow;
     const [lab, val, unit] = fieldValue(k, A), cx = cw * c + cw / 2, oy = 210 * r;
     if (shadow) shadowFor(ctx, color);
-    txt(ctx, lab.toLocaleUpperCase('tr-TR'), cx, oy + 58, 26, 600, rgba(color, .8), 'center', 'alphabetic', 2);
+    txt(ctx, lab.toLocaleUpperCase(LOC), cx, oy + 58, 26, 600, rgba(color, .8), 'center', 'alphabetic', 2);
     ctx.font = `700 ${big}px ${FONT}`;
     const vw = ctx.measureText(val).width; ctx.font = `600 30px ${FONT}`; const uw = unit ? ctx.measureText(' ' + unit).width : 0;
     const x0 = cx - (vw + uw) / 2;
@@ -218,7 +224,7 @@ const DRAW = {
       shadowFor(ctx, fg);
       f.forEach((k, i) => {
         const [lab, val, unit] = fieldValue(k, data.A), y = 20 + i * 130;
-        txt(ctx, lab.toLocaleUpperCase('tr-TR'), 8, y + 34, 26, 600, rgba(fg, .8), 'left', 'alphabetic', 2.5);
+        txt(ctx, lab.toLocaleUpperCase(LOC), 8, y + 34, 26, 600, rgba(fg, .8), 'left', 'alphabetic', 2.5);
         const vw = txt(ctx, val, 6, y + 104, 84, 750, fg, 'left', 'alphabetic', -2);
         if (unit) txt(ctx, ' ' + unit, 6 + vw, y + 104, 34, 600, rgba(fg, .85));
       });
@@ -228,13 +234,13 @@ const DRAW = {
     if (s.tpl === 'buyuk') {
       const { A } = data, f = fieldList(s), [lab, val, unit] = fieldValue(f[0] || 'dist', A);
       shadowFor(ctx, fg);
-      txt(ctx, (TYPES[A.type]?.name || '').toLocaleUpperCase('tr-TR') + ' · ' + lab.toLocaleUpperCase('tr-TR'), 30, 70, 30, 650, rgba(fg, .85), 'left', 'alphabetic', 3);
+      txt(ctx, (TYPES[A.type]?.name || '').toLocaleUpperCase(LOC) + ' · ' + lab.toLocaleUpperCase(LOC), 30, 70, 30, 650, rgba(fg, .85), 'left', 'alphabetic', 3);
       const vw = txt(ctx, val, 22, 300, 250, 800, fg, 'left', 'alphabetic', -10);
       txt(ctx, unit, 40 + vw, 300, 64, 700, rgba(fg, .9));
       const rest = f.length > 1 ? f.slice(1) : ['time', 'pace'];
       rest.slice(0, 5).forEach((k, i) => {
         const [l, v, un] = fieldValue(k, A), x = 30 + (i % 3) * 320, y0 = 400 + Math.floor(i / 3) * 150;
-        txt(ctx, l.toLocaleUpperCase('tr-TR'), x, y0, 24, 600, rgba(fg, .78), 'left', 'alphabetic', 2);
+        txt(ctx, l.toLocaleUpperCase(LOC), x, y0, 24, 600, rgba(fg, .78), 'left', 'alphabetic', 2);
         txt(ctx, v + (un ? ' ' + un : ''), x, y0 + 68, 54, 700, fg);
       });
       shadowOn(ctx, false);

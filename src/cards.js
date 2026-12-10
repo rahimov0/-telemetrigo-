@@ -1,6 +1,7 @@
 // Videoya sabit "aktivite kartı" ekleme: rota + değerler görseli, istenen saniyede ve sürede ekranda kalır.
 import { compose, TEMPLATES, SHAPES, TEXT_COLORS, ROUTE_COLORS, MAX_FIELDS } from './compose.js';
 import { parseGpx } from './gpx.js';
+import { LOC, actTitle } from './i18n.js';
 import { analyze, applyManual, guessType } from './activity.js';
 import { putAct, getAct, listActs, TYPES } from './store.js';
 import { MAP_STYLES, tilesIdle } from './tiles.js';
@@ -10,11 +11,8 @@ let onChange = () => {};
 export const setCardsListener = f => { onChange = f; };
 
 const CARD_TPLS = Object.fromEntries(Object.entries(TEMPLATES).filter(([k]) => k !== 'bant'));
-const titleFor = (type, start) => {
-  const h = new Date(start).getHours(), part = h < 5 ? 'Gece' : h < 11 ? 'Sabah' : h < 14 ? 'Öğle' : h < 18 ? 'Öğleden sonra' : h < 22 ? 'Akşam' : 'Gece';
-  return `${part} ${{ yuruyus: 'yürüyüşü', kosu: 'koşusu', tirmanis: 'tırmanışı', bisiklet: 'bisiklet turu', motor: 'sürüşü', arac: 'yolculuğu' }[type] || 'aktivitesi'}`;
-};
-const dateStr = t => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+const titleFor = actTitle;
+const dateStr = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** iOS uygulaması son aktiviteleri sayfa açılırken verir (window.__TG_ACTS); yerel depoya yaz. */
 export async function importNative() {

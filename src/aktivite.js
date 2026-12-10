@@ -1,5 +1,6 @@
 // Aktivite sayfası: liste, detay (harita, splitler, grafikler) ve fotoğraf şablon editörü.
 import { parseGpx } from './gpx.js';
+import { TX, LOC, actTitle } from './i18n.js';
 import { putAct, getAct, delAct, listActs, TYPES } from './store.js';
 import { analyze, applyManual, fitRoute, routePath, visibleRange, fmtDur, fmtPace, fmtKm, fmtNum, photoTime, guessType } from './activity.js';
 import { drawTiles, MAP_STYLES, onTile, tilesIdle } from './tiles.js';
@@ -18,12 +19,8 @@ const savePrefs = () => localStorage.setItem('tg-act-prefs', JSON.stringify(pref
 let cur = null;   // { rec, g, A, pins: [{i, t, url}] }
 
 // ---------- başlık metinleri ----------
-function titleFor(type, start) {
-  const h = new Date(start).getHours();
-  const part = h < 5 ? 'Gece' : h < 11 ? 'Sabah' : h < 14 ? 'Öğle' : h < 18 ? 'Öğleden sonra' : h < 22 ? 'Akşam' : 'Gece';
-  return `${part} ${{ yuruyus: 'yürüyüşü', kosu: 'koşusu', tirmanis: 'tırmanışı', bisiklet: 'bisiklet turu', motor: 'sürüşü', arac: 'yolculuğu' }[type] || 'aktivitesi'}`;
-}
-const dateStr = t => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const titleFor = actTitle;
+const dateStr = t => new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + new Date(t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
 
 // ---------- içe aktarma ----------
 async function importGpx(text, name, extra = {}) {
@@ -225,7 +222,7 @@ $('pinIn').onchange = async () => {
     cur.pins.push({ i: lo, t, name: f.name, file: f });
   }
   cur.pins.sort((a, b) => a.t - b.t);
-  $('pinList').innerHTML = cur.pins.map(p => `<button type="button" class="on">${esc(fmtKm(cur.A.dd[p.i], 1))} km · ${new Date(p.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</button>`).join('');
+  $('pinList').innerHTML = cur.pins.map(p => `<button type="button" class="on">${esc(fmtKm(cur.A.dd[p.i], 1))} km · ${new Date(p.t).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}</button>`).join('');
   if (out) setMsg(`${out} fotoğraf bu aktivitenin saatleri dışında çekilmiş; rotaya eklenmedi.`, 'warn'); else setMsg('');
   drawMap();
 };

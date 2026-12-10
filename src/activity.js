@@ -1,3 +1,4 @@
+import { lang } from './i18n.js';
 // Aktivite özeti: hareket süresi, tempo, km splitleri, yükseliş, gizlilik bölgesi.
 import { TYPES } from './store.js';
 
@@ -6,10 +7,10 @@ export const fmtDur = s => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
 };
 export const fmtPace = mps => { if (!(mps > 0.3)) return '—'; const s = Math.round(1000 / mps); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-export const fmtKm = (m, d = 2) => (m / 1000).toFixed(m >= 100000 ? 1 : d).replace('.', ',');
-export const fmtNum = (v, d = 0) => {   // Türkçe biçim: 5.114 · 12,5
-  const [i, f] = v.toFixed(d).split('.');
-  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : '');
+export const fmtKm = (m, d = 2) => (m / 1000).toFixed(m >= 100000 ? 1 : d).replace('.', lang === 'en' ? '.' : ',');
+export const fmtNum = (v, d = 0) => {   // Türkçe biçim: 5.114 · 12,5 · İngilizce: 5,114 · 12.5
+  const [i, f] = v.toFixed(d).split('.'), en = lang === 'en';
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, en ? ',' : '.') + (f ? (en ? '.' : ',') + f : '');
 };
 
 export function guessType(g) {

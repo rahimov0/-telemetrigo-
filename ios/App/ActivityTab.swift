@@ -1409,7 +1409,7 @@ struct ActivityWeb: UIViewRepresentable {
         if let fix { payload["fix"] = fix }
         if let restore { payload["restore"] = restore }
         if let d = safeJSON(payload), let j = String(data: d, encoding: .utf8) {
-            cfg.userContentController.addUserScript(WKUserScript(source: "window.__TG_PENDING = \(j);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            cfg.userContentController.addUserScript(WKUserScript(source: "window.__TG_LANG = \"\(AppLang.isEnglish ? "en" : "tr")\"; window.__TG_PENDING = \(j);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator

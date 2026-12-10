@@ -1,3 +1,4 @@
+import { TX } from './i18n.js';
 // Aktivite geçmişi: tarayıcıda IndexedDB (yalnızca bu cihazda).
 const DB = 'telemetrigo', ST = 'acts';
 let dbp = null;
@@ -18,7 +19,7 @@ export async function listActs() {
   return (all || []).map(({ gpx, ...m }) => m).sort((a, b) => b.start - a.start);
 }
 export const TYPES = {
-  yuruyus: { name: 'Yürüyüş', pace: true }, kosu: { name: 'Koşu', pace: true },
-  tirmanis: { name: 'Tırmanış', pace: true }, bisiklet: { name: 'Bisiklet', pace: false },
-  motor: { name: 'Motor', pace: false }, arac: { name: 'Araç', pace: false },
+  yuruyus: { name: TX('Yürüyüş'), pace: true }, kosu: { name: TX('Koşu'), pace: true },
+  tirmanis: { name: TX('Tırmanış'), pace: true }, bisiklet: { name: TX('Bisiklet'), pace: false },
+  motor: { name: TX('Motor'), pace: false }, arac: { name: TX('Araç'), pace: false },
 };

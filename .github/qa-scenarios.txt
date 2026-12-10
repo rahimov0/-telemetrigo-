@@ -6,6 +6,8 @@
 06_detay|-qaTab 0 -qaDetail|0|tr|light
 07_detay_alt|-qaTab 0 -qaDetail -qaBottom|0|tr|light
 08_editor|-qaTab 0 -qaDetail -qaPhoto|6|tr|light
+08b_editor_en|-qaTab 0 -qaDetail -qaPhoto|6|en|dark
+08c_detay_en|-qaTab 0 -qaDetail|0|en|light
 09_kayit_en|-qaTab 0 -qaOpen record|0|en|dark
 10_ayarlar|-qaTab 0 -qaOpen settings|0|tr|light
 11_akis|-qaLogin -qaPosts -qaTab 1|16|tr|light

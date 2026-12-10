@@ -1,35 +1,37 @@
 {
-  "versionLocalizations": {
-    "en-US": {
-      "description": "KROVA records your walks, runs, hikes, rides and drives and turns them into shareable photos and Flyover videos.\n\n• Activity recording: speed, distance, time, pace and elevation gain. Keeps recording with the screen locked. Add manual activities (treadmill, gym) too.\n• Feed: see what the people you follow posted in the last 24 hours. Posts you've seen disappear, so the feed never gets crowded.\n• Profile: share your activities as photos with a caption, follow friends, open or close your profile.\n• Flyover: turn your route into a flight video over the map and save it to Photos.\n• Photo and video editor: put your route and stats on your photos and videos.\n• Apple Health: daily steps, distance and calories; finished activities are saved to Health as workouts.\n• GoPro: start and stop recording over Bluetooth.\n\nNo account needed to record. Sign in with Apple only if you want to share and follow. Your routes stay on your device.",
-      "keywords": "running,walking,hiking,cycling,route,feed,flyover,gopro,steps,tracker,pace,workout",
-      "promotionalText": "Record your activities, turn them into photos and Flyover videos, and share them with friends."
-    },
-    "tr": {
-      "description": "KROVA; yürüyüş, koşu, tırmanış, bisiklet ve sürüşlerini kaydeder, onları paylaşılabilir fotoğraflara ve Flyover videolarına çevirir.\n\n• Aktivite kaydı: hız, mesafe, süre, tempo ve yükseliş. Ekran kilitliyken de kayıt sürer. Koşu bandı ya da spor salonu için elle aktivite de girebilirsin.\n• Akış: takip ettiklerinin son 24 saatteki paylaşımlarını gör. Gördüklerin kalkar, akış hiç kalabalıklaşmaz.\n• Profil: aktivitelerini açıklamayla fotoğraf olarak paylaş, arkadaşlarını takip et, profilini açık ya da kapalı yap.\n• Flyover: rotanı harita üzerinde uçuş videosuna çevir, Fotoğraflar'a kaydet.\n• Fotoğraf ve video editörü: rotanı ve değerlerini fotoğraf ve videolarına ekle.\n• Apple Sağlık: günlük adım, mesafe ve kalori; biten aktiviteler antrenman olarak Sağlık'a yazılır.\n• GoPro: Bluetooth ile kaydı başlat ve durdur.\n\nKayıt için hesap gerekmez. Paylaşmak ve takip etmek istersen Apple ile giriş yap. Rotaların cihazında kalır.",
-      "keywords": "koşu,yürüyüş,bisiklet,rota,akış,flyover,gopro,adım,aktivite,takip,tempo,antrenman",
-      "promotionalText": "Aktivitelerini kaydet, fotoğrafa ve Flyover videosuna çevir, arkadaşlarınla paylaş."
-    }
+ "versionLocalizations": {
+  "en-US": {
+   "description": "KROVA records your walks, runs, hikes, rides and drives and turns them into shareable photos and Flyover videos.\n\n• Activity recording: speed, distance, time, pace and elevation gain. Keeps recording with the screen locked. Add manual activities (treadmill, gym) too.\n• Feed: see what the people you follow posted in the last 24 hours. Posts you've seen disappear, so the feed never gets crowded.\n• Profile: share your activities as photos with a caption, follow friends, open or close your profile.\n• Flyover: turn your route into a flight video over the map and save it to Photos.\n• Photo and video editor: put your route and stats on your photos and videos.\n• Apple Health: daily steps, distance and calories; finished activities are saved to Health as workouts.\n• GoPro: start and stop recording over Bluetooth.\n\nNo account needed to record. Sign in with Apple only if you want to share and follow. Your routes stay on your device.",
+   "keywords": "running,walking,hiking,cycling,route,feed,flyover,gopro,steps,tracker,pace,workout",
+   "promotionalText": "Record your activities, turn them into photos and Flyover videos, and share them with friends."
   },
-  "appInfoLocalizations": {
-    "en-US": {
-      "subtitle": "Track your route & share it"
-    },
-    "tr": {
-      "subtitle": "Kaydet, paylaş, rotanı uçur"
-    }
+  "tr": {
+   "description": "KROVA; yürüyüş, koşu, tırmanış, bisiklet ve sürüşlerini kaydeder, onları paylaşılabilir fotoğraflara ve Flyover videolarına çevirir.\n\n• Aktivite kaydı: hız, mesafe, süre, tempo ve yükseliş. Ekran kilitliyken de kayıt sürer. Koşu bandı ya da spor salonu için elle aktivite de girebilirsin.\n• Akış: takip ettiklerinin son 24 saatteki paylaşımlarını gör. Gördüklerin kalkar, akış hiç kalabalıklaşmaz.\n• Profil: aktivitelerini açıklamayla fotoğraf olarak paylaş, arkadaşlarını takip et, profilini açık ya da kapalı yap.\n• Flyover: rotanı harita üzerinde uçuş videosuna çevir, Fotoğraflar'a kaydet.\n• Fotoğraf ve video editörü: rotanı ve değerlerini fotoğraf ve videolarına ekle.\n• Apple Sağlık: günlük adım, mesafe ve kalori; biten aktiviteler antrenman olarak Sağlık'a yazılır.\n• GoPro: Bluetooth ile kaydı başlat ve durdur.\n\nKayıt için hesap gerekmez. Paylaşmak ve takip etmek istersen Apple ile giriş yap. Rotaların cihazında kalır.",
+   "keywords": "koşu,yürüyüş,bisiklet,rota,akış,flyover,gopro,adım,aktivite,takip,tempo,antrenman",
+   "promotionalText": "Aktivitelerini kaydet, fotoğrafa ve Flyover videosuna çevir, arkadaşlarınla paylaş."
+  }
+ },
+ "appInfoLocalizations": {
+  "en-US": {
+   "subtitle": "Track your route & share it"
   },
-  "reviewNotes": {
-    "notes": "KROVA is a free iPhone activity tracker for walkers, runners, hikers, cyclists and drivers. It records GPS activities, turns them into shareable photos and Flyover route videos, and has optional social features.\n\nNO ACCOUNT IS REQUIRED for the core app. Recording, history, Flyover, the photo/video editor, Apple Health and GoPro all work without signing in. An account (Sign in with Apple only) is needed only for: profile, posting, following and the Feed. The reviewer can sign in with any Apple ID; no demo account is needed.\n\nHOW TO TEST\n1) Allow location (\"While Using\"). On the Summary (Özet) tab tap the record button, choose Walk, tap START, move for a minute, then finish and save.\n2) Open the activity: Add to photo / Add to video / Flyover.\n3) Profile tab: Sign in with Apple, accept the terms, set a name. Then share an activity photo from the activity screen (\"Profilde paylaş\").\n4) Feed (Akış) tab: posts from followed people in the last 24 hours; when empty it suggests popular open profiles.\n\nUSER-GENERATED CONTENT SAFEGUARDS (Guideline 1.2)\n- Terms of use with zero tolerance for objectionable content must be accepted before posting (https://telemetrigo.rahimov.tr/gizlilik.html#terms).\n- Every post has a \"…\" menu to Report the post or Block the user; profiles have Report and Block. Blocked users can't see each other.\n- Reports are reviewed within 24 hours and violating content/accounts are removed. Contact: destek.rahimov@gmail.com\n- Profiles can be closed (followers must be approved).\n\nACCOUNT DELETION (5.1.1(v)): Profile > Edit profile (Profili düzenle) > Delete account (Hesabı sil) deletes the account and all server data.\n\nSERVICES: Apple frameworks (CoreLocation, MapKit, HealthKit optional, CoreBluetooth optional, Photos), Supabase (our backend, EU) for accounts and posts, Google AdMob (one non-personalized interstitial after saving a Flyover; no tracking), Google UMP consent in EEA/UK. No payments or in-app purchases. Health data never leaves the device.\n\nThe app UI follows the device language (Turkish/English).",
-    "demoAccountRequired": false
-  },
-  "ageRating": {
-    "userGeneratedContent": true,
-    "socialMedia": true,
-    "advertising": true,
-    "messagingAndChat": false,
-    "sharedLocation": false
-  },
-  "versionString": "2.0.0",
-  "buildVersion": "77"
+  "tr": {
+   "subtitle": "Kaydet, paylaş, rotanı uçur"
+  }
+ },
+ "reviewNotes": {
+  "notes": "KROVA is a free iPhone activity tracker for walkers, runners, hikers, cyclists and drivers. It records GPS activities, turns them into shareable photos and Flyover route videos, and has optional social features.\n\nDEMO ACCOUNT (all social features, pre-populated): Profile tab > tap \"Demo hesabıyla gir (App Review)\" (small link under the Sign in with Apple button) and enter the username and password given in the Sign-In Information fields. The demo account is signed in with posts, followers, likes and notifications; it follows three other demo profiles whose posts appear in the Feed (Akış) tab. You can try Report and Block on any post or profile (\\\"…\\\" menu).\n\nNO ACCOUNT IS REQUIRED for the core app. Recording, history, Flyover, the photo/video editor, Apple Health and GoPro all work without signing in. Real users sign in with Sign in with Apple only (for profile, posting, following and the Feed).\n\nHOW TO TEST\n1) Allow location (\"While Using\"). On the Summary (Özet) tab tap the record button, choose Walk, tap START, move for a minute, then finish and save.\n2) Open the activity: Add to photo / Add to video / Flyover.\n3) Profile tab: sign in with the demo account (see above), then share an activity photo from the activity screen (\"Profilde paylaş\").\n4) Feed (Akış) tab: posts from followed people in the last 24 hours (the demo account has several).\n\nUSER-GENERATED CONTENT SAFEGUARDS (Guideline 1.2)\n- Terms of use with zero tolerance for objectionable content must be accepted before posting (https://telemetrigo.rahimov.tr/gizlilik.html#terms).\n- Every post has a \"…\" menu to Report the post or Block the user; profiles have Report and Block. Blocked users can't see each other.\n- Reports are reviewed within 24 hours and violating content/accounts are removed. Contact: destek.rahimov@gmail.com\n- Profiles can be closed (followers must be approved).\n\nACCOUNT DELETION (5.1.1(v)): Profile > Edit profile (Profili düzenle) > Delete account (Hesabı sil) deletes the account and all server data.\n\nSERVICES: Apple frameworks (CoreLocation, MapKit, HealthKit optional, CoreBluetooth optional, Photos), Supabase (our backend, EU) for accounts and posts, Google AdMob (one non-personalized interstitial after saving a Flyover; no tracking), Google UMP consent in EEA/UK. No payments or in-app purchases. Health data never leaves the device.\n\nThe app UI follows the device language (Turkish/English).",
+  "demoAccountRequired": true,
+  "demoAccountName": "demo",
+  "demoAccountPassword": "Krova-Demo-2026"
+ },
+ "ageRating": {
+  "userGeneratedContent": true,
+  "socialMedia": true,
+  "advertising": true,
+  "messagingAndChat": false,
+  "sharedLocation": false
+ },
+ "versionString": "2.0.0",
+ "buildVersion": "78"
 }

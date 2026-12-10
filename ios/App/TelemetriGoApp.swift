@@ -62,7 +62,6 @@ final class AppModel: ObservableObject {
     @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
     @Published var feedLoaded = false        // Akış bir kez açılınca canlı kalır (sekme geçişinde yeniden kurulmasın)
     @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
-    @Published var recordTap = 0             // sekme çubuğundaki kayıt düğmesi (Özet'teki kayıt ekranını açar)
     @Published var detailOpen = false        // Özet'te aktivite ayrıntısı açık: sekme çubuğu gizlenir
     /// Video editörünü aç. `lead` verilirse o aktivitenin verisi videoya hazır bağlanır.
     func openVideo(mode: String, lead: Activity?) { videoRoute = VideoRoute(mode: mode, lead: lead) }
@@ -155,9 +154,7 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if !(model.detailOpen && model.tab == AppTab.summary) {
-                FloatingTabBar(selection: $model.tab, badge: model.socialBadge, act: model.activity) {
-                    model.tab = AppTab.summary; model.recordTap += 1
-                }
+                FloatingTabBar(selection: $model.tab, badge: model.socialBadge)
                 .environment(\.colorScheme, scheme)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -174,12 +171,10 @@ struct RootView: View {
     }
 }
 
-/// Yüzen sekme çubuğu: solda sekmeler (kapsül), sağda kayıt düğmesi (uygulamanın ana eylemi, içeriğin üstüne binmez)
+/// Yuvarlak, yarı saydam, yüzen sekme çubuğu
 struct FloatingTabBar: View {
     @Binding var selection: Int
     var badge = 0
-    @ObservedObject var act: ActivityRecorder
-    var onRecord: () -> Void
     @AppStorage("lang") private var langPref = "auto"
     private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Akış"), "rectangle.stack.fill"), (L("Profil"), "person.crop.circle.fill")] }
     var body: some View {
@@ -209,27 +204,7 @@ struct FloatingTabBar: View {
             .padding(5)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-
-            recordButton
         }
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
-    }
-
-    private var recordButton: some View {
-        let idle = act.state == .idle
-        return Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred(); onRecord()
-        } label: {
-            ZStack {
-                Circle().fill(idle ? Theme.err : act.type.color)
-                if idle { Circle().fill(.white).frame(width: 22, height: 22) }       // evrensel "kayıt" işareti
-                else { Image(systemName: "waveform.path.ecg").font(.system(size: 22, weight: .bold)).foregroundStyle(.white) }
-            }
-            .frame(width: 64, height: 64)
-            .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
-            .shadow(color: (idle ? Theme.err : act.type.color).opacity(0.35), radius: 12, y: 4)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(idle ? L("Kayda başla") : L("Kayda dön"))
     }
 }

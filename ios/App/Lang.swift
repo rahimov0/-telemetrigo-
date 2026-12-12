@@ -30,7 +30,7 @@ private let enPairs: [(String, String)] = [
     ("3D bina ve arazi", "3D buildings and terrain"), ("Takip etmek, Akış'ı görmek ve gönderi paylaşmak için hesap aç.", "Create an account to follow people, see the Feed and share posts."),
     ("Akış yüklenemedi. Aşağı çekerek yenile.", "Couldn't load the Feed. Pull down to refresh."),
     ("Tümünü temizle", "Clear all"), ("Tüm bildirimler silinsin mi?", "Clear all notifications?"), ("Bekleyen takip istekleri silinmez.", "Pending follow requests are kept."),
-    ("Bildirimler temizlenemedi. Bağlantını kontrol et.", "Couldn't clear notifications. Check your connection."), ("Son 24 saatte takip ettiklerinin yeni paylaşımı yok.", "No new posts from people you follow in the last 24 hours."),
+    ("Bildirimler temizlenemedi. Bağlantını kontrol et.", "Couldn't clear notifications. Check your connection."), ("Son 24 saatte takip ettiklerinin paylaşımı yok.", "No new posts from people you follow in the last 24 hours."),
     ("%@ başladı", "%@ started"),
     ("Her milde süre ve tempo söylenir", "Time and pace are announced every mile"), ("Her kilometrede son ve ortalama hız söylenir", "Last and average speed are announced every kilometer"),
     ("Her milde son ve ortalama hız söylenir", "Last and average speed are announced every mile"), ("Her %d ", "Every %d "),

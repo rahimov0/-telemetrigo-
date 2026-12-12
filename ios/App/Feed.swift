@@ -17,19 +17,6 @@ extension AccountStore {
     func suggestedPlayers() async -> [SuggestedPlayer] { await rpcCall("rest/v1/rpc/suggested_players", ["n": 5], as: [SuggestedPlayer].self) ?? [] }
 }
 
-/// Görülen gönderiler (cihazda): ekranda 1 sn kalan gönderi görüldü sayılır, bir sonraki açılışta akıştan kalkar
-enum FeedSeen {
-    private static let key = "feedSeen"
-    static func load() -> [String: Double] { UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:] }
-    static func mark(_ id: String) {
-        var d = load(); guard d[id] == nil else { return }
-        d[id] = Date().timeIntervalSince1970
-        let cut = Date().timeIntervalSince1970 - 3 * 86_400   // 24 saatten eski kayıtların tutulmasına gerek yok
-        d = d.filter { $0.value > cut }
-        UserDefaults.standard.set(d, forKey: key)
-    }
-}
-
 struct FeedTab: View {
     @ObservedObject var account: AccountStore
     @EnvironmentObject var model: AppModel
@@ -63,7 +50,7 @@ struct FeedTab: View {
                         if following == 0 {
                             empty("person.badge.plus", L("Henüz kimseyi takip etmiyorsun"), L("Takip ettiğin kişilerin son 24 saatteki paylaşımları burada görünür."))
                         } else {
-                            empty("checkmark.circle", L("Hepsini gördün"), L("Son 24 saatte takip ettiklerinin yeni paylaşımı yok."))
+                            empty("checkmark.circle", L("Yeni paylaşım yok"), L("Son 24 saatte takip ettiklerinin paylaşımı yok."))
                         }
                     }
                     if posts.isEmpty && !suggestions.isEmpty { suggestionList }
@@ -82,8 +69,7 @@ struct FeedTab: View {
         guard signedIn else { return }
         guard let all = await account.homeFeed() else { failed = true; loaded = true; return }   // ağ hatası: eldeki akış kalsın
         failed = false
-        let seen = FeedSeen.load()
-        let fresh = all.filter { seen[$0.id] == nil }
+        let fresh = all   // gönderiler 24 saat boyunca akışta kalır (görüldü diye kaybolmaz)
         let paths = fresh.map(\.media_path)
         let signed = await account.signedURLs(paths)
         following = await account.followList("following").count
@@ -131,11 +117,6 @@ struct FeedTab: View {
             }.padding(.horizontal, 16)
             PostStatChips(p: p.asRemote).padding(.horizontal, 16)
             if let c = p.caption, !c.isEmpty { Text(c).font(.subheadline).foregroundStyle(Theme.text).padding(.horizontal, 16) }
-        }
-        .task(id: p.id) {
-            // Ekranda 1 sn kaldıysa görüldü (kart hemen kaybolmaz; bir sonraki açılışta akıştan çıkar)
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            if !Task.isCancelled { FeedSeen.mark(p.id) }
         }
     }
 

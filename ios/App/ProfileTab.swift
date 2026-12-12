@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import AuthenticationServices
 import ImageIO
 
 /// Profilde gösterilen paylaşım (Stüdyo/fotoğraf editöründen dışa aktarılan görsel)
@@ -290,6 +291,9 @@ struct ProfileTab: View {
     @AppStorage("profFilter") private var filter = "all"   // all · sport · drive
     @AppStorage("avatarRemoved") private var avatarRemoved = false
     @AppStorage("coverRemoved") private var coverRemoved = false
+    @State private var showDemo = false
+    @State private var demoUser = ""
+    @State private var demoPass = ""
 
     private var hasDrive: Bool { store.posts.contains { ActType(rawValue: $0.type)?.kind.group == .drive } }
     private var hasSport: Bool { store.posts.contains { ActType(rawValue: $0.type)?.kind.group != .drive } }
@@ -307,6 +311,34 @@ struct ProfileTab: View {
 
     /// Üst güvenli alan (durum çubuğu): GeometryReader ile ölçülür. UIKit penceresinden gövde içinde okumak ekranın güncellenmesini kilitliyordu.
     @State private var topInset: CGFloat = 54
+
+    /// Çıkış yapılmış Profil: yalnızca giriş ekranı (kapak, fotoğraf, sayaç, ızgara yok)
+    private var signedOutView: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                Spacer(minLength: 90)
+                Image(systemName: "person.crop.circle.fill").font(.system(size: 76)).foregroundStyle(Theme.acc)
+                Text(L("Hesabınla giriş yap")).font(.title.weight(.bold)).foregroundStyle(Theme.text)
+                Text(L("Takip et, gönderi paylaş ve Akış'ı gör. Kayıt için hesap gerekmez; rotaların ve sağlık verilerin cihazında kalır."))
+                    .font(.subheadline).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.horizontal, 8)
+                SignInWithAppleButton(.continue, onRequest: account.prepare, onCompletion: account.complete)
+                    .signInWithAppleButtonStyle(.white).frame(height: 50).clipShape(RoundedRectangle(cornerRadius: 12)).padding(.top, 6)
+                if let e = account.error { Text(e).font(.footnote).foregroundStyle(Theme.err).multilineTextAlignment(.center) }
+                Button(L("Demo hesabıyla gir (App Review)")) { showDemo = true }.font(.footnote).foregroundStyle(Theme.text3).padding(.top, 4)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 24 + Theme.tabBarSpace)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .alert(L("Demo girişi"), isPresented: $showDemo) {
+            TextField(L("Kullanıcı adı"), text: $demoUser).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField(L("Şifre"), text: $demoPass)
+            Button(L("Giriş yap")) { let u = demoUser, p = demoPass; demoPass = ""; Task { await account.demoLogin(u, p) } }
+            Button(L("Vazgeç"), role: .cancel) { demoPass = "" }
+        } message: { Text(L("Uygulamayı incelemek için hazırlanmış demo hesaba girer.")) }
+        .overlay { if account.busy { ProgressView().controlSize(.large) } }
+    }
 
     private var scroller: some View {
         ScrollView {
@@ -327,7 +359,7 @@ struct ProfileTab: View {
     }
 
     var body: some View {
-        scroller
+        Group { if account.signedIn { scroller } else { signedOutView } }
         .background(GeometryReader { g in Color.clear.onAppear { topInset = g.safeAreaInsets.top }.onChange(of: g.safeAreaInsets.top) { _, v in topInset = v } })
         .sheet(item: $open) { p in
             PostDetail(store: store, account: account, post: p, canEdit: { post in act.activities.contains { $0.id == post.activityId } }) { post in

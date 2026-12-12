@@ -784,7 +784,6 @@ struct RecordScreen: View {
     let done: (Activity?) -> Void
     @State private var cam: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var confirmEnd = false
-    @State private var showGoPro = false
     @AppStorage("keepAwake") private var keepAwake = false
     @State private var collapsed = false
 
@@ -824,8 +823,6 @@ struct RecordScreen: View {
         .onAppear { act.preview() }
         .onDisappear { act.stopPreview(); UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: act.state) { _, st in UIApplication.shared.isIdleTimerDisabled = keepAwake && st != .idle }
-        .onChange(of: model.closeRecordFlow) { _, _ in showGoPro = false }
-        .sheet(isPresented: $showGoPro) { RecordView().environmentObject(model) }
         .confirmationDialog(L("Aktivite bitirilsin mi?"), isPresented: $confirmEnd, titleVisibility: .visible) {
             Button(L("Bitir ve kaydet")) {
                 if let a = act.finish() { health.save(a, points: act.readPoints(a.id)); done(a) } else { done(nil) }
@@ -958,20 +955,6 @@ struct RecordScreen: View {
             }
             .tint(act.type.color)
             .padding(.horizontal, 14).background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            if act.type.kind.group == .drive {
-                // İsteğe bağlı: GoPro ile birlikte kayıt (kamera bağlanır, GPS ile birlikte başlar; sonra videoya eklenir)
-                Button { showGoPro = true } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "gauge.with.dots.needle.67percent").font(.title3).foregroundStyle(act.type.color).frame(width: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("GoPro ile başlat")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                            Text(L("Kamerayı bağla, GPS ile birlikte kaydet; sonra videoya göstergeleri ekle")).font(.caption).foregroundStyle(Theme.text2).multilineTextAlignment(.leading)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.text3)
-                    }.padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }.buttonStyle(.plain)
-            }
         }
     }
 

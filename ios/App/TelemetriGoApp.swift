@@ -44,10 +44,8 @@ enum AppTab {
     static let summary = 0, feed = 1, profile = 2
 }
 
-/// Kayıt ve GoPro'yu birlikte yöneten model
+/// Uygulama modeli
 final class AppModel: ObservableObject {
-    let gopro = GoProManager()
-    let rec = Recorder()
     let activity = ActivityRecorder()
     let health = HealthManager()
     let profile = ProfileStore()
@@ -55,26 +53,28 @@ final class AppModel: ObservableObject {
     let account = MainActor.assumeIsolated { AccountStore() }
     private var bag = Set<AnyCancellable>()
     @Published var tab = Int(QA.value("-qaTab") ?? "") ?? AppTab.summary
+    @Published var signedIn = false          // Akış sekmesi yalnızca giriş yapılınca görünür
     @Published var socialBadge = 0   // okunmamış bildirim sayısı (Profil sekmesinde nokta)
-    @Published var useGoPro = true
     @Published var pendingGpx: (name: String, text: String)?
-    @Published var busy = false
     @Published var videoRoute: VideoRoute?   // video editörü (aktivite detayından)
     @Published var feedLoaded = false        // Akış bir kez açılınca canlı kalır (sekme geçişinde yeniden kurulmasın)
-    @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır (GoPro oturumu videoya aktarılırken)
+    @Published var closeRecordFlow = 0       // artınca kayıt ekranları kapanır
     @Published var detailOpen = false        // Özet'te aktivite ayrıntısı açık: sekme çubuğu gizlenir
     /// Video editörünü aç. `lead` verilirse o aktivitenin verisi videoya hazır bağlanır.
     func openVideo(mode: String, lead: Activity?) { videoRoute = VideoRoute(mode: mode, lead: lead) }
 
     init() {
-        gopro.onEncodingChange = { [weak self] on, t in
-            self?.rec.mark(on ? "camstart" : "camstop", at: t)
-        }
         activity.onAutoFinish = { [weak self] a in
             guard let self else { return }
             self.health.save(a, points: self.activity.readPoints(a.id))
         }
         MainActor.assumeIsolated { account.onOwner = { [weak self] uid in self?.profile.switchOwner(uid) } }
+        let signedPub = MainActor.assumeIsolated { account.$signedIn }
+        signedPub.receive(on: DispatchQueue.main).sink { [weak self] v in
+            guard let self else { return }
+            self.signedIn = v
+            if !v { self.feedLoaded = false; if self.tab == AppTab.feed { self.tab = AppTab.summary } }
+        }.store(in: &bag)
         let profilePub = MainActor.assumeIsolated { account.$profile }
         // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar
         Publishers.CombineLatest4(profile.$posts, profile.$avatar, profile.$cover, profilePub)
@@ -100,44 +100,6 @@ final class AppModel: ObservableObject {
             socialBadge = await account.notifications().filter { ($0.date?.timeIntervalSince1970 ?? 0) > seen }.count
         }
     }
-
-    var recording: Bool { rec.current != nil }
-
-    func startAll() {
-        rec.start(); gopro.reconnectWhileRecording = true
-        if useGoPro && gopro.isReady && !gopro.encoding {
-            gopro.syncClock()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                self?.rec.mark("camcmd", at: Date())
-                self?.gopro.shutter(true)
-            }
-        }
-    }
-    func stopAll() {
-        busy = true
-        if gopro.isReady && gopro.encoding {
-            gopro.shutter(false)
-            // kameranın "kayıt bitti" bildirimini bekle (en fazla 3 sn), sonra GPS'i kapat
-            waitUntil = Date().addingTimeInterval(3)
-            waitForCamera()
-        } else { finish() }
-    }
-    private var waitUntil = Date()
-    private func waitForCamera() {
-        if !gopro.encoding || Date() >= waitUntil { finish(); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.waitForCamera() }
-    }
-    /// Kayıt bitince kamerayla bağlantıyı kes: kamera kendi uyku/kapanma süresine dönsün, kendiliğinden uyanmasın
-    private func finish() { rec.stop(); busy = false; gopro.reconnectWhileRecording = false; gopro.disconnect() }
-
-    func useInVideo(_ s: Session) {
-        pendingGpx = (s.gpxName, rec.gpxText(s))
-        closeRecordFlow += 1   // açık kayıt ekranları kapanır, sonra video editörü açılır (iki ekran aynı anda sunulamaz)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            guard let self, self.videoRoute == nil else { return }
-            self.openVideo(mode: "live", lead: nil)
-        }
-    }
 }
 
 struct RootView: View {
@@ -150,12 +112,12 @@ struct RootView: View {
         // için kendi alt boşluğunu `Theme.tabBarSpace` ile verir.
         ZStack {
             page(AppTab.summary) { ActivityTab(act: model.activity, health: model.health) }
-            page(AppTab.feed) { if model.tab == AppTab.feed || model.feedLoaded { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
+            page(AppTab.feed) { if model.signedIn && (model.tab == AppTab.feed || model.feedLoaded) { FeedTab(account: model.account).onAppear { model.feedLoaded = true } } }
             page(AppTab.profile) { ProfileTab(act: model.activity, health: model.health, store: model.profile, account: model.account) }
         }
         .overlay(alignment: .bottom) {
             if !(model.detailOpen && model.tab == AppTab.summary) {
-                FloatingTabBar(selection: $model.tab, badge: model.socialBadge)
+                FloatingTabBar(selection: $model.tab, badge: model.socialBadge, showFeed: model.signedIn)
                 .environment(\.colorScheme, scheme)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -176,30 +138,37 @@ struct RootView: View {
 struct FloatingTabBar: View {
     @Binding var selection: Int
     var badge = 0
+    var showFeed = true
     @AppStorage("lang") private var langPref = "auto"
-    private var items: [(String, String)] { [(L("Özet"), "chart.bar.fill"), (L("Akış"), "rectangle.stack.fill"), (L("Profil"), "person.crop.circle.fill")] }
+    /// (başlık, simge, sekme no): çıkış yapılmışken Akış sekmesi yoktur
+    private var items: [(String, String, Int)] {
+        var l: [(String, String, Int)] = [(L("Özet"), "chart.bar.fill", AppTab.summary)]
+        if showFeed { l.append((L("Akış"), "rectangle.stack.fill", AppTab.feed)) }
+        l.append((L("Profil"), "person.crop.circle.fill", AppTab.profile))
+        return l
+    }
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(items.indices, id: \.self) { i in
                     Button {
-                        if selection != i { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-                        selection = i
+                        if selection != items[i].2 { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                        selection = items[i].2
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: items[i].1).font(.system(size: 20, weight: .semibold))
                                 .overlay(alignment: .topTrailing) {
-                                    if i == AppTab.profile && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
+                                    if items[i].2 == AppTab.profile && badge > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).overlay(Circle().stroke(Theme.bg, lineWidth: 2)).offset(x: 6, y: -2) }
                                 }
                             Text(items[i].0).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         }
-                        .foregroundStyle(selection == i ? Theme.text : Theme.text3)
+                        .foregroundStyle(selection == items[i].2 ? Theme.text : Theme.text3)
                         .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(selection == i ? Theme.bg.opacity(0.55) : Color.clear, in: Capsule())
+                        .background(selection == items[i].2 ? Theme.bg.opacity(0.55) : Color.clear, in: Capsule())
                         .contentShape(Capsule())
                     }.buttonStyle(.plain)
                     .accessibilityLabel(items[i].0)
-                    .accessibilityAddTraits(selection == i ? .isSelected : [])
+                    .accessibilityAddTraits(selection == items[i].2 ? .isSelected : [])
                 }
             }
             .padding(5)

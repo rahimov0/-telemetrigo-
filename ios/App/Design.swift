@@ -108,3 +108,28 @@ struct Glow: View {
         }.ignoresSafeArea()
     }
 }
+
+// RecordView'dan taşındı (ortak bileşenler)
+struct RedButton: ButtonStyle {
+    var height: CGFloat = 52
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: height)
+            .background(Theme.err.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+struct Card<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+struct ShareItem: Identifiable { let url: URL; var id: String { url.path } }
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}

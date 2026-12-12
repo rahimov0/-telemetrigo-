@@ -1,0 +1,526 @@
+{
+ "version": {
+  "type": "appStoreVersions",
+  "id": "ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f",
+  "attributes": {
+   "platform": "IOS",
+   "versionString": "2.0.0",
+   "appStoreState": "PREPARE_FOR_SUBMISSION",
+   "appVersionState": "PREPARE_FOR_SUBMISSION",
+   "copyright": "2026 Kenan Rahimov",
+   "reviewType": "APP_STORE",
+   "releaseType": "AFTER_APPROVAL",
+   "earliestReleaseDate": null,
+   "usesIdfa": null,
+   "downloadable": true,
+   "createdDate": "2026-11-16T21:59:17-08:00"
+  },
+  "relationships": {
+   "appStoreVersionLocalizations": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appStoreVersionLocalizations",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appStoreVersionLocalizations"
+    }
+   },
+   "build": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/build",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/build"
+    }
+   },
+   "appStoreVersionPhasedRelease": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appStoreVersionPhasedRelease",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appStoreVersionPhasedRelease"
+    }
+   },
+   "gameCenterAppVersion": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/gameCenterAppVersion",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/gameCenterAppVersion"
+    }
+   },
+   "routingAppCoverage": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/routingAppCoverage",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/routingAppCoverage"
+    }
+   },
+   "appStoreReviewDetail": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appStoreReviewDetail",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appStoreReviewDetail"
+    }
+   },
+   "appStoreVersionSubmission": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appStoreVersionSubmission",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appStoreVersionSubmission"
+    }
+   },
+   "appClipDefaultExperience": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appClipDefaultExperience",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appClipDefaultExperience"
+    }
+   },
+   "appStoreVersionExperiments": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appStoreVersionExperiments",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appStoreVersionExperiments"
+    }
+   },
+   "appStoreVersionExperimentsV2": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/appStoreVersionExperimentsV2",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/appStoreVersionExperimentsV2"
+    }
+   },
+   "customerReviews": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/customerReviews",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/customerReviews"
+    }
+   },
+   "alternativeDistributionPackage": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/relationships/alternativeDistributionPackage",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f/alternativeDistributionPackage"
+    }
+   }
+  },
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ac8b631c-50bd-4db0-ae40-a34bfaa0cf2f"
+  }
+ },
+ "versionLocalizations": [
+  {
+   "type": "appStoreVersionLocalizations",
+   "id": "1799034d-36cd-43b3-b4cd-e53c1469c2c4",
+   "attributes": {
+    "description": "KROVA records your walks, runs, hikes, rides and drives and turns them into shareable photos and Flyover videos.\n\n• Activity recording: speed, distance, time, pace and elevation gain. Keeps recording with the screen locked. Add manual activities (treadmill, gym) too.\n• Feed: see what the people you follow posted in the last 24 hours. Posts stay in your feed for 24 hours, then fade away.\n• Profile: share your activities as photos with a caption, follow friends, open or close your profile.\n• Flyover: turn your route into a flight video over the map and save it to Photos.\n• Photo and video editor: put your route and stats on your photos and videos.\n• Apple Health: daily steps, distance and calories; finished activities are saved to Health as workouts.\n\nNo account needed to record. Sign in with Apple only if you want to share and follow. Your routes stay on your device.",
+    "locale": "en-US",
+    "keywords": "running,walking,hiking,cycling,route,feed,flyover,steps,tracker,pace,workout",
+    "marketingUrl": "https://telemetrigo.rahimov.tr",
+    "promotionalText": "Record your activities, turn them into photos and Flyover videos, and share them with friends.",
+    "supportUrl": "https://telemetrigo.rahimov.tr/destek.html",
+    "whatsNew": null
+   },
+   "relationships": {
+    "appScreenshotSets": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/relationships/appScreenshotSets",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/appScreenshotSets"
+     }
+    },
+    "appPreviewSets": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/relationships/appPreviewSets",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/appPreviewSets"
+     }
+    },
+    "searchKeywords": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/relationships/searchKeywords",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/searchKeywords"
+     }
+    },
+    "placements": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/relationships/placements",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4/placements"
+     }
+    }
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/1799034d-36cd-43b3-b4cd-e53c1469c2c4"
+   }
+  },
+  {
+   "type": "appStoreVersionLocalizations",
+   "id": "59f4fa81-c4e3-45c2-aad1-a861928db421",
+   "attributes": {
+    "description": "KROVA; yürüyüş, koşu, tırmanış, bisiklet ve sürüşlerini kaydeder, onları paylaşılabilir fotoğraflara ve Flyover videolarına çevirir.\n\n• Aktivite kaydı: hız, mesafe, süre, tempo ve yükseliş. Ekran kilitliyken de kayıt sürer. Koşu bandı ya da spor salonu için elle aktivite de girebilirsin.\n• Akış: takip ettiklerinin son 24 saatteki paylaşımlarını gör. Paylaşımlar 24 saat boyunca akışta kalır, sonra kendiliğinden kalkar.\n• Profil: aktivitelerini açıklamayla fotoğraf olarak paylaş, arkadaşlarını takip et, profilini açık ya da kapalı yap.\n• Flyover: rotanı harita üzerinde uçuş videosuna çevir, Fotoğraflar'a kaydet.\n• Fotoğraf ve video editörü: rotanı ve değerlerini fotoğraf ve videolarına ekle.\n• Apple Sağlık: günlük adım, mesafe ve kalori; biten aktiviteler antrenman olarak Sağlık'a yazılır.\n\nKayıt için hesap gerekmez. Paylaşmak ve takip etmek istersen Apple ile giriş yap. Rotaların cihazında kalır.",
+    "locale": "tr",
+    "keywords": "koşu,yürüyüş,bisiklet,rota,akış,flyover,adım,aktivite,takip,tempo,antrenman",
+    "marketingUrl": "https://telemetrigo.rahimov.tr/",
+    "promotionalText": "Aktivitelerini kaydet, fotoğrafa ve Flyover videosuna çevir, arkadaşlarınla paylaş.",
+    "supportUrl": "https://telemetrigo.rahimov.tr/destek.html",
+    "whatsNew": null
+   },
+   "relationships": {
+    "appScreenshotSets": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/relationships/appScreenshotSets",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/appScreenshotSets"
+     }
+    },
+    "appPreviewSets": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/relationships/appPreviewSets",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/appPreviewSets"
+     }
+    },
+    "searchKeywords": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/relationships/searchKeywords",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/searchKeywords"
+     }
+    },
+    "placements": {
+     "links": {
+      "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/relationships/placements",
+      "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421/placements"
+     }
+    }
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/59f4fa81-c4e3-45c2-aad1-a861928db421"
+   }
+  }
+ ],
+ "reviewDetail": {
+  "type": "appStoreReviewDetails",
+  "id": "240726c6-844c-4b60-94b3-d3ce844c4812",
+  "attributes": {
+   "contactFirstName": "Kenan",
+   "contactLastName": "Rahimov",
+   "contactPhone": "+905393889585",
+   "contactEmail": "destek.rahimov@gmail.com",
+   "demoAccountName": "demo",
+   "demoAccountPassword": "Krova-Demo-2026",
+   "demoAccountRequired": true,
+   "notes": "NO EXTERNAL HARDWARE OR ACCESSORY IS USED. KROVA works fully with just the iPhone (GPS, motion and Apple Health).\n\nKROVA is a free iPhone activity tracker for walkers, runners, hikers, cyclists and drivers. It records GPS activities, turns them into shareable photos and Flyover route videos, and has optional social features.\n\nDEMO ACCOUNT (all social features, pre-populated): Profile tab > tap \"Demo hesabıyla gir (App Review)\" (small link under the Sign in with Apple button) and enter the username and password given in the Sign-In Information fields. The demo account is signed in with posts, followers, likes and notifications; it follows three other demo profiles whose posts appear in the Feed (Akış) tab. You can try Report and Block on any post or profile (\\\"…\\\" menu).\n\nNO ACCOUNT IS REQUIRED for the core app. Recording, history, Flyover, the photo/video editor and Apple Health all work without signing in. Real users sign in with Sign in with Apple only (for profile, posting, following and the Feed).\n\nHOW TO TEST\n1) Allow location (\"While Using\"). On the Summary (Özet) tab tap the record button, choose Walk, tap START, move for a minute, then finish and save.\n2) Open the activity: Add to photo / Add to video / Flyover.\n3) Profile tab: sign in with the demo account (see above), then share an activity photo from the activity screen (\"Profilde paylaş\").\n4) Feed (Akış) tab: posts from followed people in the last 24 hours (the demo account has several).\n\nUSER-GENERATED CONTENT SAFEGUARDS (Guideline 1.2)\n- Terms of use with zero tolerance for objectionable content must be accepted before posting (https://telemetrigo.rahimov.tr/gizlilik.html#terms).\n- Every post has a \"…\" menu to Report the post or Block the user; profiles have Report and Block. Blocked users can't see each other.\n- Reports are reviewed within 24 hours and violating content/accounts are removed. Contact: destek.rahimov@gmail.com\n- Profiles can be closed (followers must be approved).\n\nACCOUNT DELETION (5.1.1(v)): Profile > Edit profile (Profili düzenle) > Delete account (Hesabı sil) deletes the account and all server data.\n\nSERVICES: Apple frameworks (CoreLocation, MapKit, HealthKit optional, Photos), Supabase (our backend, EU) for accounts and posts, Google AdMob (one non-personalized interstitial after saving a Flyover; no tracking), Google UMP consent in EEA/UK. No payments or in-app purchases. Health data never leaves the device.\n\nThe app UI follows the device language (Turkish/English)."
+  },
+  "relationships": {
+   "appStoreReviewAttachments": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appStoreReviewDetails/240726c6-844c-4b60-94b3-d3ce844c4812/relationships/appStoreReviewAttachments",
+     "related": "https://api.appstoreconnect.apple.com/v1/appStoreReviewDetails/240726c6-844c-4b60-94b3-d3ce844c4812/appStoreReviewAttachments"
+    }
+   }
+  },
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/appStoreReviewDetails/240726c6-844c-4b60-94b3-d3ce844c4812"
+  }
+ },
+ "build": {
+  "type": "builds",
+  "id": "2f29378a-8079-43bf-8be0-f7264523f247",
+  "attributes": {
+   "version": "83",
+   "uploadedDate": "2026-12-12T10:46:03-08:00",
+   "expirationDate": "2027-03-12T10:46:03-08:00",
+   "expired": false,
+   "minOsVersion": "17.0",
+   "lsMinimumSystemVersion": null,
+   "computedMinMacOsVersion": "14.0",
+   "computedMinVisionOsVersion": "1.0",
+   "iconAssetToken": {
+    "templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/38/f3/e1/38f3e1f6-3103-0329-49fd-59b285f62e14/AppIcon60x60@2x.png/{w}x{h}bb.{f}",
+    "width": 120,
+    "height": 120
+   },
+   "processingState": "VALID",
+   "buildAudienceType": "APP_STORE_ELIGIBLE",
+   "usesNonExemptEncryption": false
+  },
+  "relationships": {
+   "preReleaseVersion": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/preReleaseVersion",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/preReleaseVersion"
+    }
+   },
+   "individualTesters": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/individualTesters",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/individualTesters"
+    }
+   },
+   "betaGroups": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/betaGroups"
+    }
+   },
+   "betaBuildLocalizations": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/betaBuildLocalizations",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/betaBuildLocalizations"
+    }
+   },
+   "appEncryptionDeclaration": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/appEncryptionDeclaration",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/appEncryptionDeclaration"
+    }
+   },
+   "betaAppReviewSubmission": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/betaAppReviewSubmission",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/betaAppReviewSubmission"
+    }
+   },
+   "app": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/app",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/app"
+    }
+   },
+   "buildBetaDetail": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/buildBetaDetail",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/buildBetaDetail"
+    }
+   },
+   "appStoreVersion": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/appStoreVersion",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/appStoreVersion"
+    }
+   },
+   "icons": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/icons",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/icons"
+    }
+   },
+   "perfPowerMetrics": {
+    "links": {
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/perfPowerMetrics"
+    }
+   },
+   "diagnosticSignatures": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/relationships/diagnosticSignatures",
+     "related": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247/diagnosticSignatures"
+    }
+   }
+  },
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247"
+  }
+ },
+ "appInfo": {
+  "type": "appInfos",
+  "id": "4d924409-d871-4f6a-85c1-1077e652faef",
+  "attributes": {
+   "appStoreState": "PREPARE_FOR_SUBMISSION",
+   "state": "PREPARE_FOR_SUBMISSION",
+   "appStoreAgeRating": "FOUR_PLUS",
+   "australiaAgeRating": null,
+   "brazilAgeRating": "L",
+   "brazilAgeRatingV2": "SELF_RATED_L",
+   "franceAgeRating": null,
+   "koreaAgeRating": null
+  },
+  "relationships": {
+   "ageRatingDeclaration": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/ageRatingDeclaration",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/ageRatingDeclaration"
+    }
+   },
+   "appInfoLocalizations": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/appInfoLocalizations",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/appInfoLocalizations"
+    }
+   },
+   "primaryCategory": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/primaryCategory",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/primaryCategory"
+    }
+   },
+   "primarySubcategoryOne": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/primarySubcategoryOne",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/primarySubcategoryOne"
+    }
+   },
+   "primarySubcategoryTwo": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/primarySubcategoryTwo",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/primarySubcategoryTwo"
+    }
+   },
+   "secondaryCategory": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/secondaryCategory",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/secondaryCategory"
+    }
+   },
+   "secondarySubcategoryOne": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/secondarySubcategoryOne",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/secondarySubcategoryOne"
+    }
+   },
+   "secondarySubcategoryTwo": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/secondarySubcategoryTwo",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/secondarySubcategoryTwo"
+    }
+   },
+   "territoryAgeRatings": {
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/relationships/territoryAgeRatings",
+     "related": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef/territoryAgeRatings"
+    }
+   }
+  },
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/appInfos/4d924409-d871-4f6a-85c1-1077e652faef"
+  }
+ },
+ "appInfoLocalizations": [
+  {
+   "type": "appInfoLocalizations",
+   "id": "fa04824e-9f77-4273-a11d-a910bade54b2",
+   "attributes": {
+    "locale": "en-US",
+    "name": "KROVA",
+    "subtitle": "Track your route & share it",
+    "privacyPolicyUrl": "https://telemetrigo.rahimov.tr/gizlilik.html",
+    "privacyChoicesUrl": null,
+    "privacyPolicyText": null
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/appInfoLocalizations/fa04824e-9f77-4273-a11d-a910bade54b2"
+   }
+  },
+  {
+   "type": "appInfoLocalizations",
+   "id": "71de9785-4507-4050-9485-ccd798c75f8a",
+   "attributes": {
+    "locale": "tr",
+    "name": "KROVA",
+    "subtitle": "Kaydet, paylaş, rotanı uçur",
+    "privacyPolicyUrl": "https://telemetrigo.rahimov.tr/gizlilik.html",
+    "privacyChoicesUrl": null,
+    "privacyPolicyText": null
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/appInfoLocalizations/71de9785-4507-4050-9485-ccd798c75f8a"
+   }
+  }
+ ],
+ "ageRating": {
+  "type": "ageRatingDeclarations",
+  "id": "4d924409-d871-4f6a-85c1-1077e652faef",
+  "attributes": {
+   "advertising": true,
+   "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+   "contests": "NONE",
+   "datingAndRelationships": false,
+   "gambling": false,
+   "gamblingSimulated": "NONE",
+   "gunsOrOtherWeapons": "NONE",
+   "healthOrWellnessTopics": false,
+   "kidsAgeBand": null,
+   "lootBox": false,
+   "medicalOrTreatmentInformation": "NONE",
+   "messagingAndChat": false,
+   "parentalControls": false,
+   "profanityOrCrudeHumor": "NONE",
+   "ageAssurance": false,
+   "sexualContentGraphicAndNudity": "NONE",
+   "sexualContentOrNudity": "NONE",
+   "sharedLocation": false,
+   "socialMedia": true,
+   "socialMediaAgeRestricted": false,
+   "horrorOrFearThemes": "NONE",
+   "matureOrSuggestiveThemes": "NONE",
+   "unrestrictedWebAccess": false,
+   "userGeneratedContent": true,
+   "violenceCartoonOrFantasy": "NONE",
+   "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+   "violenceRealistic": "NONE",
+   "ageRatingOverride": "NONE",
+   "ageRatingOverrideV2": "NONE",
+   "koreaAgeRatingOverride": "NONE",
+   "gracRatingClassificationNumber": null,
+   "developerAgeRatingInfoUrl": null
+  },
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/ageRatingDeclarations/4d924409-d871-4f6a-85c1-1077e652faef"
+  }
+ },
+ "builds": [
+  {
+   "type": "builds",
+   "id": "2f29378a-8079-43bf-8be0-f7264523f247",
+   "attributes": {
+    "version": "83",
+    "uploadedDate": "2026-12-12T10:46:03-08:00",
+    "processingState": "VALID"
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/builds/2f29378a-8079-43bf-8be0-f7264523f247"
+   }
+  },
+  {
+   "type": "builds",
+   "id": "dfa0206c-3608-4d33-a383-4d5a7c885e0e",
+   "attributes": {
+    "version": "82",
+    "uploadedDate": "2026-12-10T14:59:01-08:00",
+    "processingState": "VALID"
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/builds/dfa0206c-3608-4d33-a383-4d5a7c885e0e"
+   }
+  },
+  {
+   "type": "builds",
+   "id": "142f4b4c-b059-4372-b9e0-7498447eb760",
+   "attributes": {
+    "version": "79",
+    "uploadedDate": "2026-12-10T14:24:42-08:00",
+    "processingState": "VALID"
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/builds/142f4b4c-b059-4372-b9e0-7498447eb760"
+   }
+  },
+  {
+   "type": "builds",
+   "id": "ffb822d7-2433-4c03-866c-07aa6094d50c",
+   "attributes": {
+    "version": "77",
+    "uploadedDate": "2026-12-10T07:50:46-08:00",
+    "processingState": "VALID"
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/builds/ffb822d7-2433-4c03-866c-07aa6094d50c"
+   }
+  },
+  {
+   "type": "builds",
+   "id": "8a003d98-9336-404e-a3c9-375b5d9947e5",
+   "attributes": {
+    "version": "76",
+    "uploadedDate": "2026-12-10T06:16:15-08:00",
+    "processingState": "VALID"
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/builds/8a003d98-9336-404e-a3c9-375b5d9947e5"
+   }
+  }
+ ],
+ "subs": [
+  {
+   "locale": "en-US",
+   "sets": [
+    "APP_IPHONE_67"
+   ]
+  },
+  {
+   "locale": "tr",
+   "sets": [
+    "APP_IPHONE_67"
+   ]
+  }
+ ]
+}

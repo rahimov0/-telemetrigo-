@@ -1,12 +1,3 @@
-a1_cikis_profil|-qaTab 2|20|tr|dark
-a2_cikis_sekmeler|-qaTab 0|8|tr|dark
-a3_cikis_profil_en|-qaTab 2|8|en|light
-b1_demo_profil|-qaDemo -qaTab 2|40|tr|dark
 b2_demo_akis|-qaDemo -qaTab 1|40|tr|dark
 b3_demo_bildirim|-qaDemo -qaTab 2 -qaNotif|45|tr|dark
-b4_demo_ayar|-qaDemo -qaTab 2 -qaEdit|45|tr|dark
-b5_demo_ara|-qaDemo -qaTab 2 -qaSearch|45|en|dark
-c1_ozet|-qaTab 0|8|tr|dark
-c2_kayit|-qaTab 0 -qaOpen record|8|tr|dark
-c3_surus_kayit|-qaTab 0 -ozetGroup drive -qaOpen record|8|tr|dark
-c4_ayarlar|-qaTab 0 -qaOpen settings|8|tr|dark
+b4_demo_post|-qaDemo -qaTab 2 -qaPost|45|tr|dark

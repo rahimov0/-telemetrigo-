@@ -69,11 +69,13 @@ final class AppModel: ObservableObject {
             self.health.save(a, points: self.activity.readPoints(a.id))
         }
         MainActor.assumeIsolated { account.onOwner = { [weak self] uid in self?.profile.switchOwner(uid) } }
+        signedIn = MainActor.assumeIsolated { account.signedIn }
         let signedPub = MainActor.assumeIsolated { account.$signedIn }
         signedPub.receive(on: DispatchQueue.main).sink { [weak self] v in
             guard let self else { return }
+            let was = self.signedIn
             self.signedIn = v
-            if !v { self.feedLoaded = false; if self.tab == AppTab.feed { self.tab = AppTab.summary } }
+            if was && !v { self.feedLoaded = false; if self.tab == AppTab.feed { self.tab = AppTab.summary } }
         }.store(in: &bag)
         let profilePub = MainActor.assumeIsolated { account.$profile }
         // Profil gönderileri: kilitsizler yüklenir, kilitlenenler sunucudan kalkar

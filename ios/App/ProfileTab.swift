@@ -399,6 +399,7 @@ struct ProfileTab: View {
                     if let d = r.jpegData(compressionQuality: 0.8) { store.add(data: d, ext: "jpg", title: i == 0 ? "Koşu" : "Yürüyüş", type: i == 0 ? "kosu" : "yuruyus", caption: c) }
                 }
             }
+            if QA.has("-qaNotif") || QA.has("-qaSearch") || QA.has("-qaEdit") { for _ in 0..<40 where !account.signedIn || account.profile == nil { try? await Task.sleep(nanoseconds: 1_000_000_000) } }
             if QA.has("-qaNotif") { try? await Task.sleep(nanoseconds: 3_000_000_000); showNotifs = true }
             if QA.has("-qaEdit") { try? await Task.sleep(nanoseconds: 3_000_000_000); showAccount = true }
             if QA.has("-qaSearch") { try? await Task.sleep(nanoseconds: 3_000_000_000); showSearch = true }

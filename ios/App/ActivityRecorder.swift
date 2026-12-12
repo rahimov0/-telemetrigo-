@@ -65,7 +65,8 @@ struct Activity: Codable, Identifiable, Hashable {
     var preview: [[Double]]? = nil   // rota küçük resmi için seyreltilmiş [enlem, boylam]
     var manual: Bool? = nil          // elle girilen aktivite: rota yok, Apple Sağlık'a yazılmaz
     var kcalManual: Double? = nil    // elle girilen kalori (yoksa formülle hesaplanır)
-    var gpxName: String { "Aktivite_\(Session.nameFmt.string(from: start)).gpx" }
+    var gpxName: String { "Aktivite_\(Self.nameFmt.string(from: start)).gpx" }
+    private static let nameFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm"; f.locale = Locale(identifier: "en_US_POSIX"); return f }()
 }
 
 struct TrackPoint: Codable {

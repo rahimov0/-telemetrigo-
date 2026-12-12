@@ -1,3 +1,2 @@
 b2_demo_akis|-qaDemo -qaTab 1|40|tr|dark
-b3_demo_bildirim|-qaDemo -qaTab 2 -qaNotif|45|tr|dark
-b4_demo_post|-qaDemo -qaTab 2 -qaPost|45|tr|dark
+b2b_demo_akis_en|-qaDemo -qaTab 1|40|en|light

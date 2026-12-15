@@ -49,6 +49,11 @@ jobs:
             echo "$name ok"
           done < ../.github/promo-scenarios.txt
           ls -la shots
+      - name: Videoları sıkıştır
+        if: always()
+        run: |
+          brew install ffmpeg >/dev/null 2>&1 || true
+          cd shots && for f in *.mov; do [ -f "$f" ] || continue; ffmpeg -loglevel error -y -i "$f" -vf "scale=1080:-2,fps=30" -c:v libx264 -crf 19 -preset veryfast -pix_fmt yuv420p -an "${f%.mov}.mp4" && rm "$f"; done; ls -la
       - name: Dala yükle
         if: always()
         run: |

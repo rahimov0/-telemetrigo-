@@ -60,6 +60,8 @@ private enum Keychain {
     }
     /// Sunucu yanıt verdi ve gerçekten profil yok (yalnızca o zaman "Profilini tamamla" gösterilir)
     @Published private(set) var profileMissing = false
+    /// Yalnızca tanıtım çekimi (-qaFake): sunucuya yazmadan görünen profili değiştirir
+    func qaSetProfile(_ p: AccountProfile) { if QAFake.on { profile = p } }
     private var refreshTask: Task<String?, Never>?
     @Published private(set) var signedIn = false
     @Published var busy = false

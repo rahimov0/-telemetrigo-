@@ -35,6 +35,7 @@ struct FeedTab: View {
     private var signedIn: Bool { account.signedIn && account.profile != nil }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 Text(L("Akış")).font(.largeTitle.weight(.bold)).foregroundStyle(Theme.text).padding(.horizontal, 16).padding(.top, 8)
@@ -45,7 +46,7 @@ struct FeedTab: View {
                 } else if failed && posts.isEmpty {
                     empty("wifi.slash", L("Bağlantı yok"), L("Akış yüklenemedi. Aşağı çekerek yenile."))
                 } else {
-                    ForEach(posts) { p in card(p) }
+                    ForEach(posts) { p in card(p).id(p.id) }
                     if posts.isEmpty {
                         if following == 0 {
                             empty("person.badge.plus", L("Henüz kimseyi takip etmiyorsun"), L("Takip ettiğin kişilerin son 24 saatteki paylaşımları burada görünür."))
@@ -63,10 +64,17 @@ struct FeedTab: View {
         .task(id: account.profile?.id) { await load() }
         .onChange(of: model.tab) { _, t in if t == AppTab.feed { Task { await load() } } }
         .sheet(item: $openUid, onDismiss: { Task { await load() } }) { u in PlayerProfileView(account: account, uid: u.id, username: u.username).modifier(AppearanceScheme()) }
+        .task {
+            await QAFake.autoFeed(proxy: proxy, ids: { posts.map(\.id) }) { id in
+                if let p = posts.first(where: { $0.id == id }) { withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { toggle(p, onlyLike: true) } }
+            }
+        }
+        }
     }
 
     private func load() async {
         guard signedIn else { return }
+        if QAFake.on { posts = QAFake.feed(); urls = QAFake.urls(); following = 5; failed = false; loaded = true; return }
         guard let all = await account.homeFeed() else { failed = true; loaded = true; return }   // ağ hatası: eldeki akış kalsın
         failed = false
         let fresh = all   // gönderiler 24 saat boyunca akışta kalır (görüldü diye kaybolmaz)
@@ -109,7 +117,7 @@ struct FeedTab: View {
             HStack(spacing: 8) {
                 Button { toggle(p, onlyLike: false) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: isLiked ? "heart.fill" : "heart").font(.system(size: 23, weight: .semibold)).foregroundStyle(isLiked ? Color.red : Theme.text)
+                        Image(systemName: isLiked ? "heart.fill" : "heart").font(.system(size: 23, weight: .semibold)).foregroundStyle(isLiked ? Color.red : Theme.text).symbolEffect(.bounce, value: isLiked)
                         Text("\(count)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                     }
                 }.buttonStyle(.plain).accessibilityLabel(L("Beğen"))
@@ -125,6 +133,7 @@ struct FeedTab: View {
         if onlyLike && was { return }
         let now = !was, before = likes[p.id] ?? p.likes
         liked[p.id] = now; likes[p.id] = max(0, before + (now ? 1 : -1))
+        if QAFake.on { return }
         Task { if !(await account.setLike(p.id, on: now)) { liked[p.id] = was; likes[p.id] = before } }
     }
 

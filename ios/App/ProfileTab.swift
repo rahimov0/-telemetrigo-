@@ -399,12 +399,12 @@ struct ProfileTab: View {
                     if let d = r.jpegData(compressionQuality: 0.8) { store.add(data: d, ext: "jpg", title: i == 0 ? "Koşu" : "Yürüyüş", type: i == 0 ? "kosu" : "yuruyus", caption: c) }
                 }
             }
-            if QA.has("-qaNotif") || QA.has("-qaSearch") || QA.has("-qaEdit") { for _ in 0..<40 where !account.signedIn || account.profile == nil { try? await Task.sleep(nanoseconds: 1_000_000_000) } }
+            if QA.has("-qaNotif") || QA.has("-qaSearch") || QA.has("-qaEdit") || QA.has("-qaPost") { for _ in 0..<40 where !account.signedIn || account.profile == nil { try? await Task.sleep(nanoseconds: 1_000_000_000) } }
             if QA.has("-qaNotif") { try? await Task.sleep(nanoseconds: 3_000_000_000); showNotifs = true }
             if QA.has("-qaEdit") { try? await Task.sleep(nanoseconds: 3_000_000_000); showAccount = true }
             if QA.has("-qaSearch") { try? await Task.sleep(nanoseconds: 3_000_000_000); showSearch = true }
             if QA.has("-qaPost") {
-                try? await Task.sleep(nanoseconds: 3_000_000_000); open = store.ordered.first
+                try? await Task.sleep(nanoseconds: 7_000_000_000); open = store.ordered.first
             }
             guard QA.has("-qaLock") else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000); lockTab = true
@@ -449,6 +449,17 @@ struct ProfileTab: View {
     }
 
     private func reloadSocial() async {
+        if QAFake.on {
+            for _ in 0..<60 where account.profile == nil {
+                if account.signedIn { await account.loadProfile() }
+                if account.profile == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+            }
+            if let p = account.profile, p.display_name != "Can Yıldırım" { account.qaSetProfile(QAFake.me(id: p.id)) }
+            sum = QAFake.summary
+            QAFake.seedOwn(store)
+            pending = 0; notifBadge = 2
+            return
+        }
         if account.signedIn && account.profile == nil { await account.loadProfile() }
         guard let me = account.userIdValue, account.profile != nil else { sum = nil; pending = 0; notifBadge = 0; return }
         // Ağ hatası ya da iptal edilen istek (sayfayı yenileme, sekme değişimi) son bilinen sayıları silmesin: yalnızca başarılı yanıt yazılır

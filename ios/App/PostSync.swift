@@ -10,6 +10,7 @@ final class PostSyncer {
 
     /// Aktivite kimliğinden (km, saniye) bulan yardımcı
     @MainActor func run(store: ProfileStore, account: AccountStore, stats: (String) -> (km: Double, sec: Int)?) async {
+        if QAFake.on { return }   // tanıtım çekimi: hiçbir şey sunucuya yüklenmez
         if busy { again = true; return }
         busy = true
         defer { busy = false }

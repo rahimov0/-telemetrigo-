@@ -45,7 +45,9 @@ struct AvatarView: View {
         ZStack {
             Circle().fill(Color(hex: color).opacity(0.9))
             Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.white)
-            if let url {
+            if let fake = QAFake.avatar(uid) {
+                Image(uiImage: fake).resizable().scaledToFill()
+            } else if let url {
                 AsyncImage(url: url) { phase in
                     if let img = phase.image { img.resizable().scaledToFill() }
                 }

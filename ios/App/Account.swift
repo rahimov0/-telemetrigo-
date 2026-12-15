@@ -84,7 +84,7 @@ private enum Keychain {
         MediaSigner.shared.account = self
         if QA.has("-qaDemo") {
             Keychain.delete(); UserDefaults.standard.removeObject(forKey: "profileCache")
-            Task { await demoLogin("demo", "Krova-Demo-2026") }
+            Task { for _ in 0..<8 { await demoLogin("demo", "Krova-Demo-2026"); if signedIn { break }; try? await Task.sleep(nanoseconds: 2_000_000_000) } }
             return
         }
         if QA.has("-qaLogin") {   // QA (yalnızca simülatör denetimi): test hesabına giriş
@@ -111,7 +111,7 @@ private enum Keychain {
         busy = true; defer { busy = false }
         var req = URLRequest(url: Backend.url.appendingPathComponent("functions/v1/demo-login")); req.httpMethod = "POST"
         req.setValue(Backend.key, forHTTPHeaderField: "apikey"); req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = safeJSON(["username": user, "password": pass]); req.timeoutInterval = 60
+        req.httpBody = safeJSON(["username": user, "password": pass]); req.timeoutInterval = QA.has("-qaDemo") ? 12 : 60
         guard let (d, r) = try? await URLSession.shared.data(for: req) else { error = L("Giriş sunucuya ulaşamadı. Bağlantını kontrol et."); return }
         guard (r as? HTTPURLResponse)?.statusCode ?? 0 < 300 else { error = L("Kullanıcı adı veya şifre yanlış."); return }
         try? store(d); await loadProfile()

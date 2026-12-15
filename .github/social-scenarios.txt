@@ -1,5 +1,4 @@
-s01_akis|-qaDemo -qaFake -qaTab 1 -updDismissed 2.0.0|35|still|0
-s02_profil|-qaDemo -qaFake -qaTab 2 -updDismissed 2.0.0|30|still|0
-s03_gonderi|-qaDemo -qaFake -qaTab 2 -qaPost -updDismissed 2.0.0|30|still|0
-s04_akis_video|-qaDemo -qaFake -qaTab 1 -qaFeedScroll -updDismissed 2.0.0|0|video|45
-s05_profil_video|-qaDemo -qaFake -qaTab 2 -updDismissed 2.0.0|0|video|20
+s03_gonderi|-qaDemo -qaFake -qaTab 2 -qaPost -updDismissed 2.0.0|40|still|0
+s04_akis_video|-qaDemo -qaFake -qaTab 1 -qaFeedScroll -updDismissed 2.0.0|0|video|60
+s05_profil_video|-qaDemo -qaFake -qaTab 2 -updDismissed 2.0.0|0|video|30
+s01b_akis|-qaDemo -qaFake -qaTab 1 -updDismissed 2.0.0|35|still|0

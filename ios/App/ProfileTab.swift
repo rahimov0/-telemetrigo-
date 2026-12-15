@@ -454,7 +454,7 @@ struct ProfileTab: View {
                 if account.signedIn { await account.loadProfile() }
                 if account.profile == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
             }
-            if let p = account.profile, p.display_name != "Can Yıldırım" { account.qaSetProfile(QAFake.me(id: p.id)) }
+            if let p = account.profile, p.display_name != "Kenan Rahimov" { account.qaSetProfile(QAFake.me(id: p.id)) }
             sum = QAFake.summary
             QAFake.seedOwn(store)
             pending = 0; notifBadge = 2

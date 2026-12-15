@@ -76,13 +76,13 @@ enum QAFake {
 
     // MARK: Kendi profili (kurgusal)
     static func me(id: String) -> AccountProfile {
-        AccountProfile(id: id, display_name: "Can Yıldırım", visibility: "open", color: "#F26A2E", accepted_terms_at: "2026-12-01T00:00:00.000Z",
-                       bio: "Hafta içi masa başı, hafta sonu dağ başı ⛰️\nHaftada 3 koşu, 1 simit 🥯", username: "can.yildirim")
+        AccountProfile(id: id, display_name: "Kenan Rahimov", visibility: "open", color: "#F26A2E", accepted_terms_at: "2026-12-01T00:00:00.000Z",
+                       bio: "Hafta içi masa başı, hafta sonu dağ başı ⛰️\nHaftada 3 koşu, 1 simit 🥯", username: "rahimov")
     }
     static var summary: PlayerSummary? {
-        let j: [String: Any] = ["display_name": "Can Yıldırım", "color": "#F26A2E", "visibility": "open", "followers": 1284, "following": 316,
+        let j: [String: Any] = ["display_name": "Kenan Rahimov", "color": "#F26A2E", "visibility": "open", "followers": 1284, "following": 316,
                                 "posts": 9, "can_see": true, "bio": "", "total_km": 1240.5, "longest_km": 42.6, "total_s": 500000,
-                                "best_pace": 287, "username": "can.yildirim", "revealed": true, "stat_posts": 9]
+                                "best_pace": 287, "username": "rahimov", "revealed": true, "stat_posts": 9]
         guard let d = try? JSONSerialization.data(withJSONObject: j) else { return nil }
         return try? JSONDecoder().decode(PlayerSummary.self, from: d)
     }

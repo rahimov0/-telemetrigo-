@@ -1,16 +1,16 @@
-p01_ozet_hafta|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaPeriod week|10|still|0
-p02_ozet_gun|-updDismissed 2.0.0 -qaTab 0 -qaStore|10|still|0
-p03_ozet_ay|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaPeriod month|10|still|0
-p04_surus|-updDismissed 2.0.0 -qaTab 0 -qaStore -ozetGroup drive|10|still|0
-p05_detay_bisiklet|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-bike|12|still|0
-p06_detay_tirmanis|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike|12|still|0
-p07_detay_kosu|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-run|12|still|0
-p08_detay_motor|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-motor|12|still|0
-p09_editor|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-run -qaPhoto|16|still|0
-p10_flyover_hike|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -qaFlyover|0|video|45
-p11_flyover_bike|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaDetail -qaDetailId qa-bike -qaFlyover|0|video|45
-p12_kayit|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaOpen record -qaRecStart|0|video|40
-p13_ozet_video|-updDismissed 2.0.0 -qaTab 0 -qaStore -qaPeriod week|0|video|12
-p14_akis|-updDismissed 2.0.0 -qaDemo -qaStore -qaTab 1|40|still|0
-p15_profil|-updDismissed 2.0.0 -qaDemo -qaStore -qaTab 2|30|still|0
-p16_akis_video|-updDismissed 2.0.0 -qaDemo -qaStore -qaTab 1|0|video|45
+p01_ozet_hafta|-qaTab 0 -qaStore -qaPeriod week -updDismissed 2.0.0|10|still|0
+p02_ozet_gun|-qaTab 0 -qaStore -updDismissed 2.0.0|10|still|0
+p03_ozet_ay|-qaTab 0 -qaStore -qaPeriod month -updDismissed 2.0.0|10|still|0
+p04_surus|-qaTab 0 -qaStore -ozetGroup drive -updDismissed 2.0.0|10|still|0
+p05_detay_bisiklet|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-bike -updDismissed 2.0.0|12|still|0
+p06_detay_tirmanis|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -updDismissed 2.0.0|12|still|0
+p07_detay_kosu|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-run -updDismissed 2.0.0|12|still|0
+p08_detay_motor|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-motor -updDismissed 2.0.0|12|still|0
+p09_editor|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-run -qaPhoto -updDismissed 2.0.0|16|still|0
+p10_flyover_hike|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-hike -qaFlyover -updDismissed 2.0.0|0|video|45
+p11_flyover_bike|-qaTab 0 -qaStore -qaDetail -qaDetailId qa-bike -qaFlyover -updDismissed 2.0.0|0|video|45
+p12_kayit|-qaTab 0 -qaStore -qaOpen record -qaRecStart -updDismissed 2.0.0|0|video|40
+p13_ozet_video|-qaTab 0 -qaStore -qaPeriod week -updDismissed 2.0.0|0|video|12
+p14_akis|-qaDemo -qaStore -qaTab 1 -updDismissed 2.0.0|40|still|0
+p15_profil|-qaDemo -qaStore -qaTab 2 -updDismissed 2.0.0|30|still|0
+p16_akis_video|-qaDemo -qaStore -qaTab 1 -updDismissed 2.0.0|0|video|45
